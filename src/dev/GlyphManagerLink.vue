@@ -1,10 +1,21 @@
 <script setup lang="ts">
+const base = import.meta.env.BASE_URL;
 const url = `${import.meta.env.BASE_URL}glyphs`;
 </script>
 <template>
-  <a class="glyph-manager-link" :href="url" lang="zh-Hant">字庫管理 ↗</a>
+  <nav class="developer-links" aria-label="Developer Tools">
+    <a class="glyph-manager-link" :href="url" lang="zh-Hant">字庫管理 ↗</a
+    ><a class="glyph-manager-link" :href="`${base}upload-analyze`"
+      >Upload &amp; Analyze ↗</a
+    >
+  </nav>
 </template>
 <style scoped>
+.developer-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 .glyph-manager-link {
   display: inline-flex;
   align-items: center;

@@ -138,6 +138,17 @@ it("excludes the manager page, styles and dynamic import from real production ou
     .join("\n");
   expect(contents.includes("glyph-manager:rescan")).toBe(false);
   expect(contents.includes("字庫管理")).toBe(false);
+  for (const marker of [
+    "upload-analyze",
+    "Upload & Analyze",
+    "handwriting_selected.zip",
+    "ag-psd",
+    "jszip",
+  ])
+    expect(contents).not.toContain(marker);
+  expect(assets.some((file) => /UploadAnalyze|psd\.worker/.test(file))).toBe(
+    false,
+  );
   expect(contents.includes(".glyph-manager")).toBe(false);
   expect(assets.some((file) => /GlyphManager|GlyphCard/.test(file))).toBe(
     false,

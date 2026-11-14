@@ -90,3 +90,30 @@ Vitest 覆蓋 Unicode（含 supplementary code point）、類別篩選與資料�
 `src/main.ts` 只在 `import.meta.env.DEV` 且路徑為 `/glyphs` 時動態載入管理頁。production build 會移除分支及管理頁的獨立 JS/CSS；`yarn preview` 不會啟用管理工具。若靜態主機有 SPA fallback，production 的 `/glyphs` 可能顯示普通首頁，但不會顯示管理頁。原本公開 PNG 字圖仍維持公開，這不是對圖片檔案的存取限制。
 
 `tests/glyphManager.test.ts` 驗證 Unicode 解析、中文／Unicode／檔名搜尋、去重統計、實際短句需求、新檔案重新掃描、非法檔名與資料夾警告，以及實際 production build 產物中不包含管理頁程式與樣式。
+
+## Upload & Analyze（開發環境限定）
+
+執行 `yarn dev`，從首頁的 **Upload & Analyze ↗** 進入，或開啟 `/upload-analyze`（預設 `http://localhost:5173/upload-analyze`）。字庫管理頁也有入口。使用既有的動態載入方式，沒有新增路由套件；正式建置不含頁面、入口、PSD Worker 或 ZIP 套件。正式主機若設定 SPA fallback，此路徑會顯示原本首頁。
+
+### 使用流程
+
+1. 在 Sketchbook 使用獨立圖層繪字，將圖層名稱設定為單一中文字，匯出 **8-bit RGB PSD**。
+2. 拖曳 PSD 或點 Browse Files。新檔案會清除前一次結果；分析顯示原始畫布尺寸、圖層數及狀態。
+3. 檢查預覽與名稱。`Layer 1` 等名稱須手動修正；不需要的圖層勾選「排除」。不進行 OCR。
+4. 點卡片的 Download PNG 下載單張，或勾選後 Export Selected。Export All 不受勾選影響，會包含有效的隱藏圖層；仍有未確認圖層時會要求先修正或排除。
+5. ZIP 包含 `glyphs/` 與 UTF-8 BOM 的 `glyph_mapping.csv`。重複字依固定圖層順序命名為 `771F.png`、`771F_alt.png`、`771F_alt2.png`，勾選不同圖層不會改變檔名。
+6. 確認下載內容後，自行將需要的 PNG 放入 `public/glyphs/`；本工具完全不會寫入字庫。既有 Generator 僅使用標準 Unicode 檔名，`_alt` 是供人工挑選的替代素材，不會自動採用。
+
+PNG 以 PSD 原始寬高建立完整透明畫布，按圖層絕對座標繪製，套用圖層與上層群組透明度；不裁切透明邊界、不縮放、不置中。只有落在原始文件外的像素會被文件邊界自然截掉。預覽縮圖不影響輸出。群組容器、透明空白及完整不透明白色背景不輸出；明確命名為「背景」、`Background` 的圖層預設排除，其他可疑圖層請手動確認。隱藏圖層預設不勾選，但可自行選取。
+
+### 效能及錯誤處理
+
+PSD 在背景 Worker 中延遲逐層解碼；僅保留壓縮像素資料與小縮圖，匯出時才建立完整文件 Canvas。預覽每頁 24 個圖層，重新上傳或離開頁面會終止 Worker、撤銷縮圖 URL。單張解碼失敗會顯示 Error，不影響其他圖層。ZIP 若有個別 PNG 失敗，仍保留成功檔案，頁面會告知失敗數量，CSV 記錄錯誤，避免靜默遺漏。
+
+限制：64 MB 檔案、800 萬文件／單層像素、文件單邊 8192 px、1000 個圖層（含群組）、32 層群組、解析 90 秒、單張匯出 30 秒、ZIP 原始 PNG 合計 128 MB。超過時請拆分 PSD 或分批匯出。需要支援 Worker、OffscreenCanvas 2D 與 convertToBlob 的現代瀏覽器。
+
+### PSD 相容性與驗證範圍
+
+使用 `ag-psd` 讀取 PSD 內儲存的點陣像素，不重新繪製文字、智慧型物件或向量內容。僅支援 PSD v1、8-bit RGB；不支援 PSB、CMYK、16／32-bit。遮色片、圖層效果、剪裁及特殊混合模式（含上層群組）會標為 Error，請先在繪圖軟體中點陣化並移除相關效果；本階段不模擬 Photoshop 的合成引擎。
+
+`tests/uploadAnalyze.test.ts` 使用實際 PSD 編碼／解碼的測試文件，驗證名稱、補充平面字、巢狀群組、隱藏狀態、透明像素、原始座標、不同畫布、Worker 訊息流程、命名、單張下載、ZIP 與 CSV。Canvas API 使用測試替身，尚未完成真實瀏覽器像素驗收。先前提供的 Sketchbook PSD 在本次環境無法取用，因此其真實檔案相容性仍待驗證；不能將合成測試視為 Sketchbook 實檔驗收。

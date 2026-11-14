@@ -6,6 +6,14 @@ import "./style.css";
 if (
   import.meta.env.DEV &&
   window.location.pathname.replace(/\/$/, "") ===
+    `${import.meta.env.BASE_URL}upload-analyze`
+) {
+  void import("./dev/UploadAnalyze.vue").then(({ default: UploadAnalyze }) =>
+    createApp(UploadAnalyze).mount("#app"),
+  );
+} else if (
+  import.meta.env.DEV &&
+  window.location.pathname.replace(/\/$/, "") ===
     `${import.meta.env.BASE_URL}glyphs`
 ) {
   void import("./dev/GlyphManager.vue").then(({ default: GlyphManager }) => {

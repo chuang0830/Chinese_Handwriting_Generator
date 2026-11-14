@@ -63,7 +63,8 @@ function rescan() {
         <p>搜尋原創字圖，確認檔名與製作進度。</p>
       </div>
       <div class="manager-actions">
-        <a :href="homeUrl">回到作品頁</a
+        <a :href="`${homeUrl}upload-analyze`">Upload &amp; Analyze ↗</a
+        ><a :href="homeUrl">回到作品頁</a
         ><button :disabled="rescanning" @click="rescan">
           {{ rescanning ? "掃描中…" : "重新掃描" }}
         </button>
