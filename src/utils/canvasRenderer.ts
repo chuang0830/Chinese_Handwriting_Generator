@@ -1,3 +1,4 @@
+import type { CloudGlyph } from "../../shared/cloudGlyph";
 import {
   RENDER_SCALE,
   ARTWORK_SIZE,
@@ -10,6 +11,7 @@ import { loadGlyph } from "./imageLoader";
 export async function renderHandwriting(
   text: string,
   settings: RenderSettings,
+  sources?: ReadonlyMap<string, CloudGlyph>,
 ): Promise<RenderResult> {
   const initialLayout = calculateLayout(text, settings, ARTWORK_SIZE);
   const unique = [
@@ -20,7 +22,10 @@ export async function renderHandwriting(
     ),
   ];
   const loaded = await Promise.all(
-    unique.map(async (char) => [char, await loadGlyph(char)] as const),
+    unique.map(
+      async (char) =>
+        [char, await loadGlyph(char, sources?.get(char))] as const,
+    ),
   );
   const glyphs = new Map(loaded);
   const layout = calculateInkLayout(text, settings, glyphs);

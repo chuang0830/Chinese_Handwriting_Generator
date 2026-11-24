@@ -1,31 +1,37 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import available, { warnings } from "virtual:glyph-manifest";
-import { phrases } from "../data/phrases";
+import { computed, onMounted, ref } from "vue";
 import {
-  describeGlyph,
-  glyphStatistics,
-  searchGlyphs,
-} from "../utils/glyphInventory";
+  loadCloudManifest,
+  glyphImageUrl,
+} from "../services/cloudGlyphLibrary";
+import type { CloudGlyph } from "../../shared/cloudGlyph";
+const cloudEntries = ref<CloudGlyph[]>([]);
+const warnings = ref<string[]>([]);
+import { phrases } from "../data/phrases";
+import { glyphStatistics, searchGlyphs } from "../utils/glyphInventory";
 import GlyphCard from "./GlyphCard.vue";
 const homeUrl = import.meta.env.BASE_URL;
 const query = ref("");
 const notice = ref("");
 const copying = ref(false);
 const rescanning = ref(false);
-const entries = available.map(describeGlyph);
-const filtered = computed(() => searchGlyphs(entries, query.value));
-const stats = glyphStatistics(phrases, available);
+const entries = computed(() =>
+  cloudEntries.value.map((g) => ({ ...g, url: glyphImageUrl(g) })),
+);
+const available = computed(() => [
+  ...new Set(cloudEntries.value.map((g) => g.character)),
+]);
+const filtered = computed(() => searchGlyphs(entries.value, query.value));
+const stats = computed(() => glyphStatistics(phrases, available.value));
 const filteredMissing = computed(() =>
-  searchGlyphs(stats.missing, query.value),
+  searchGlyphs(stats.value.missing, query.value),
 );
 const manualFilename = ref("");
-let rescanTimer: ReturnType<typeof setTimeout> | undefined;
 onMounted(() => {
+  void rescan();
   document.title = "Glyph Manager · 開發者字庫管理";
   document.documentElement.lang = "zh-Hant";
 });
-onUnmounted(() => clearTimeout(rescanTimer));
 async function copyFilename(unicode: string) {
   if (copying.value) return;
   notice.value = "";
@@ -41,17 +47,28 @@ async function copyFilename(unicode: string) {
     copying.value = false;
   }
 }
-function rescan() {
-  notice.value = "正在重新掃描字庫…";
+async function rescan() {
+  if (rescanning.value) return;
   rescanning.value = true;
-  if (import.meta.hot) {
-    import.meta.hot.send("glyph-manager:rescan");
-    rescanTimer = setTimeout(() => {
-      rescanning.value = false;
-      notice.value =
-        "尚未收到掃描結果，請確認開發伺服器連線後重試或重新啟動 yarn dev。";
-    }, 5000);
-  } else window.location.reload();
+  notice.value = "正在讀取 R2 字庫…";
+  warnings.value = [];
+  try {
+    const manifest = await loadCloudManifest(true);
+    cloudEntries.value = manifest.entries.flatMap((entry) => entry.variants);
+    if (manifest.ignoredObjects)
+      warnings.value = [
+        `R2 有 ${manifest.ignoredObjects} 個不符合命名或大小規則的物件。`,
+      ];
+    notice.value = `已讀取 ${manifest.totalGlyphs} 張雲端字圖。`;
+  } catch (error) {
+    cloudEntries.value = [];
+    warnings.value = [
+      error instanceof Error ? error.message : "無法讀取雲端字庫，請重試。",
+    ];
+    notice.value = "R2 字庫讀取失敗。";
+  } finally {
+    rescanning.value = false;
+  }
 }
 </script>
 <template>
@@ -66,7 +83,7 @@ function rescan() {
         <a :href="`${homeUrl}upload-analyze`">Upload &amp; Analyze ↗</a
         ><a :href="homeUrl">回到作品頁</a
         ><button :disabled="rescanning" @click="rescan">
-          {{ rescanning ? "掃描中…" : "重新掃描" }}
+          {{ rescanning ? "載入中…" : "重新整理" }}
         </button>
       </div>
     </header>
@@ -89,9 +106,8 @@ function rescan() {
       </div>
     </dl>
     <p class="manager-help">
-      把真實 PNG 放入
-      <code>public/glyphs/</code
-      >，新增或替換後會自動重載。統計依檔案存在與命名計算，不代表圖片內容已通過驗收。
+      圖片與缺字統計來自 R2 完整字庫索引。此頁維持唯讀；雲端管理操作將於 Phase
+      3.3 開發。新增或替換後可重新整理，伺服器索引快取最多 60 秒。
     </p>
     <section
       v-if="warnings.length"
@@ -128,10 +144,7 @@ function rescan() {
         已有字圖 <span>（{{ filtered.length }}）</span>
       </h2>
       <div v-if="filtered.length" class="glyph-grid">
-        <GlyphCard
-          v-for="entry in filtered"
-          :key="entry.filename"
-          :entry="entry"
+        <GlyphCard v-for="entry in filtered" :key="entry.key" :entry="entry"
           ><button
             :disabled="copying"
             :aria-label="`複製 ${entry.character} 的檔名 ${entry.unicode}`"
@@ -145,7 +158,7 @@ function rescan() {
         {{
           entries.length
             ? "找不到符合的字圖。"
-            : "尚未加入任何字圖，請將 PNG 放入 public/glyphs/。"
+            : "R2 字庫目前沒有可顯示的字圖。"
         }}
       </p>
     </section>

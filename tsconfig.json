@@ -20,6 +20,9 @@
     "src/**/*.vue",
     "tests/**/*.ts",
     "vite.config.ts",
-    "tooling/**/*.ts"
+    "tooling/**/*.ts",
+    "api/**/*.ts",
+    "server/**/*.ts",
+    "shared/**/*.ts"
   ]
 }

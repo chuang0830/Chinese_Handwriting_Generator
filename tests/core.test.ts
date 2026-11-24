@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { getGlyphPath, missingGlyphs } from "../src/utils/glyph";
+import { missingGlyphs } from "../src/utils/glyph";
+import { toUnicodeFilename } from "../src/dev/upload-analyze/unicodeNaming";
 import { filterPhrases, phrases } from "../src/data/phrases";
 import { calculateLayout, validateSettings } from "../src/utils/layout";
 import { defaultSettings } from "../src/types/handwriting";
 import { downloadFilename } from "../src/utils/download";
 describe("Unicode glyph library", () => {
   it("uses uppercase code points, including supplementary characters", () => {
-    expect(getGlyphPath("愛")).toBe("/glyphs/611B.png");
-    expect(getGlyphPath("𠀀")).toBe("/glyphs/20000.png");
+    expect(toUnicodeFilename("愛")).toBe("611B.png");
+    expect(toUnicodeFilename("𠀀")).toBe("20000.png");
   });
   it.each(["", "我愛", "\uD800"])("rejects invalid character %s", (char) =>
-    expect(() => getGlyphPath(char)).toThrow(),
+    expect(() => toUnicodeFilename(char)).toThrow(),
   );
   it("detects unique missing glyphs without whitespace", () =>
     expect(missingGlyphs("我 愛你你\n𠀀", new Set(["我", "愛"]))).toEqual([

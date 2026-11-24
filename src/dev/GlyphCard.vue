@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import type { GlyphEntry } from "../utils/glyphInventory";
-import { getGlyphPath } from "../utils/glyph";
-defineProps<{ entry: GlyphEntry }>();
+defineProps<{ entry: GlyphEntry & { url: string } }>();
 const failed = ref(false);
 </script>
 <template>
@@ -11,7 +10,7 @@ const failed = ref(false);
       <span v-if="failed" role="status">圖片讀取失敗，請確認 PNG 檔案。</span>
       <img
         v-else
-        :src="getGlyphPath(entry.character)"
+        :src="entry.url"
         :alt="`手寫字：${entry.character}`"
         loading="lazy"
         @error="failed = true"

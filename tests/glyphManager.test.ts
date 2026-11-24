@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { parse, compileScript, compileTemplate } from "vue/compiler-sfc";
-import type { ResolvedConfig, ViteDevServer } from "vite";
 import {
   mkdtempSync,
-  mkdirSync,
-  writeFileSync,
   rmSync,
   readdirSync,
   readFileSync,
+  existsSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -18,10 +16,6 @@ import {
   searchGlyphs,
   glyphStatistics,
 } from "../src/utils/glyphInventory";
-import {
-  scanGlyphDirectory,
-  glyphManifestPlugin,
-} from "../tooling/glyphManifest";
 import { phrases } from "../src/data/phrases";
 const temporary: string[] = [];
 afterEach(() => {
@@ -98,40 +92,23 @@ describe("search and completion", () => {
   });
 });
 
-describe("filesystem inventory", () => {
-  it("discovers newly added PNGs on the next scan", () => {
-    const path = directory();
-    writeFileSync(join(path, "6211.png"), "");
-    expect(scanGlyphDirectory(path).characters).toEqual(["我"]);
-    writeFileSync(join(path, "611B.png"), "");
-    expect(scanGlyphDirectory(path).characters).toEqual(["愛", "我"]);
-  });
-  it("ignores malformed names and directories, and reports warnings", () => {
-    const path = directory();
-    for (const name of ["love.png", "611b.png", "D800.png", "110000.png"])
-      writeFileSync(join(path, name), "");
-    mkdirSync(join(path, "4F60.png"));
-    writeFileSync(join(path, "README.md"), "");
-    expect(scanGlyphDirectory(path)).toEqual({
-      characters: [],
-      warnings: expect.any(Array),
-    });
-    expect(scanGlyphDirectory(path).warnings).toHaveLength(5);
-  });
-  it("handles a missing directory", () =>
-    expect(
-      scanGlyphDirectory(join(directory(), "missing")).warnings,
-    ).toHaveLength(1));
-});
-
 it("excludes the manager page, styles and dynamic import from real production output", () => {
   const outDir = directory();
   const result = spawnSync(
     process.execPath,
     [resolve("node_modules/vite/bin/vite.js"), "build", "--outDir", outDir],
-    { encoding: "utf8", env: { ...process.env, NODE_ENV: "production" } },
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        NODE_ENV: "production",
+        R2_ACCESS_KEY_ID: "R2_PRIVATE_ACCESS_BUILD_SENTINEL",
+        R2_SECRET_ACCESS_KEY: "R2_PRIVATE_SECRET_BUILD_SENTINEL",
+      },
+    },
   );
   expect(result.status, result.stderr).toBe(0);
+  expect(existsSync(join(outDir, "glyphs"))).toBe(false);
   const assets = readdirSync(join(outDir, "assets"));
   const contents = assets
     .map((file) => readFileSync(join(outDir, "assets", file), "utf8"))
@@ -144,6 +121,11 @@ it("excludes the manager page, styles and dynamic import from real production ou
     "handwriting_selected.zip",
     "ag-psd",
     "jszip",
+    "@aws-sdk",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_PRIVATE_ACCESS_BUILD_SENTINEL",
+    "R2_PRIVATE_SECRET_BUILD_SENTINEL",
   ])
     expect(contents).not.toContain(marker);
   expect(assets.some((file) => /UploadAnalyze|psd\.worker/.test(file))).toBe(
@@ -154,45 +136,6 @@ it("excludes the manager page, styles and dynamic import from real production ou
     false,
   );
 }, 20000);
-
-it("invalidates the manifest on PNG changes and explicit rescans", () => {
-  const root = directory();
-  const plugin = glyphManifestPlugin();
-  if (
-    typeof plugin.configResolved !== "function" ||
-    typeof plugin.configureServer !== "function"
-  )
-    throw new Error("Missing plugin hooks");
-  plugin.configResolved({
-    publicDir: root,
-    command: "serve",
-  } as ResolvedConfig);
-  const onFile = vi.fn();
-  const onMessage = vi.fn();
-  const module = {};
-  const invalidateModule = vi.fn();
-  const send = vi.fn();
-  const server = {
-    watcher: { add: vi.fn(), on: onFile },
-    moduleGraph: { getModuleById: () => module, invalidateModule },
-    ws: { on: onMessage, send },
-  } as unknown as ViteDevServer;
-  plugin.configureServer.call({} as never, server);
-  const fileChanged = onFile.mock.calls[0]![1] as (
-    event: string,
-    path: string,
-  ) => void;
-  fileChanged("add", join(root, "glyphs", "611B.png"));
-  expect(invalidateModule).toHaveBeenCalledWith(module);
-  expect(send).toHaveBeenCalledWith({ type: "full-reload" });
-  send.mockClear();
-  fileChanged("change", join(root, "README.md"));
-  expect(send).not.toHaveBeenCalled();
-  expect(onMessage.mock.calls[0]![0]).toBe("glyph-manager:rescan");
-  const rescan = onMessage.mock.calls[0]![1] as () => void;
-  rescan();
-  expect(send).toHaveBeenCalledWith({ type: "full-reload" });
-});
 
 it.each(["GlyphManager", "GlyphCard"])(
   "compiles the development-only %s Vue template",

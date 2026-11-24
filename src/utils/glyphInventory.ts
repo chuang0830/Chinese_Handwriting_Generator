@@ -24,10 +24,10 @@ export function describeGlyph(character: string): GlyphEntry {
   return { character, unicode, filename: `${unicode}.png` };
 }
 
-export function searchGlyphs(
-  entries: readonly GlyphEntry[],
+export function searchGlyphs<T extends GlyphEntry>(
+  entries: readonly T[],
   query: string,
-): GlyphEntry[] {
+): T[] {
   const search = query.trim().toUpperCase();
   return entries.filter(
     (entry) =>

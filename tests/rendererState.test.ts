@@ -1,8 +1,16 @@
 import { effectScope, ref, reactive } from "vue";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defaultSettings, type RenderResult } from "../src/types/handwriting";
 const render = vi.hoisted(() => vi.fn());
-vi.mock("virtual:glyph-manifest", () => ({ default: ["我", "你"] }));
+const manifest = vi.hoisted(() => vi.fn());
+vi.mock("../src/services/cloudGlyphLibrary", () => ({
+  loadCloudManifest: manifest,
+}));
+beforeEach(() => {
+  manifest
+    .mockReset()
+    .mockResolvedValue({ characters: ["我", "你"], entries: [] });
+});
 vi.mock("../src/utils/canvasRenderer", () => ({ renderHandwriting: render }));
 import { useHandwritingRenderer } from "../src/composables/useHandwritingRenderer";
 afterEach(() => {
@@ -24,8 +32,10 @@ it("ignores stale renders and clears downloadable results immediately", async ()
   const text = ref("我");
   const settings = reactive({ ...defaultSettings });
   const state = scope.run(() => useHandwritingRenderer(text, settings))!;
+  await Promise.resolve();
   frame!();
   text.value = "你";
+  await Promise.resolve();
   frame!();
   const old = { canvas: {} as HTMLCanvasElement, width: 10, height: 10 },
     latest = { ...old, width: 20 };
@@ -40,15 +50,121 @@ it("ignores stale renders and clears downloadable results immediately", async ()
   expect(state.result.value).toBe(null);
   scope.stop();
 });
-it("does not render phrases with missing glyphs", () => {
+it("does not render phrases with missing glyphs", async () => {
   vi.stubGlobal("requestAnimationFrame", vi.fn());
   vi.stubGlobal("cancelAnimationFrame", vi.fn());
   const scope = effectScope();
   const state = scope.run(() =>
     useHandwritingRenderer(ref("愛"), reactive({ ...defaultSettings })),
   )!;
+  await Promise.resolve();
   expect(state.missing.value).toEqual(["愛"]);
   expect(state.loading.value).toBe(false);
   expect(render).not.toHaveBeenCalled();
   scope.stop();
+});
+
+it("shows loading for the index, reports failures and refreshes on retry", async () => {
+  manifest.mockRejectedValueOnce(new Error("R2 offline"));
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const scope = effectScope();
+  const state = scope.run(() =>
+    useHandwritingRenderer(ref("愛"), reactive({ ...defaultSettings })),
+  )!;
+  expect(state.loading.value).toBe(true);
+  expect(state.result.value).toBeNull();
+  await vi.waitFor(() => expect(state.error.value).toBe("R2 offline"));
+  expect(state.loading.value).toBe(false);
+  expect(state.missing.value).toEqual([]);
+  state.retry();
+  await vi.waitFor(() => expect(state.missing.value).toEqual(["愛"]));
+  expect(manifest.mock.calls.at(-1)).toEqual([true]);
+  scope.stop();
+});
+it("does not let an old manifest overwrite the latest phrase state", async () => {
+  const resolvers: ((value: unknown) => void)[] = [];
+  manifest.mockImplementation(
+    () => new Promise((resolve) => resolvers.push(resolve)),
+  );
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const scope = effectScope();
+  const text = ref("愛");
+  const state = scope.run(() =>
+    useHandwritingRenderer(text, reactive({ ...defaultSettings })),
+  )!;
+  text.value = "你";
+  resolvers[1]!({ characters: [], entries: [] });
+  await Promise.resolve();
+  expect(state.missing.value).toEqual(["你"]);
+  resolvers[0]!({ characters: ["愛"], entries: [] });
+  await Promise.resolve();
+  expect(state.missing.value).toEqual(["你"]);
+  scope.stop();
+});
+it("passes the chosen alt glyph to the renderer without changing layout settings", async () => {
+  const glyph = (key: string, variant: number) => ({
+    key,
+    filename: key,
+    character: "我",
+    unicode: "6211",
+    variant,
+    url: `https://glyphs.example.com/${key}`,
+    etag: null,
+    lastModified: null,
+    size: 1,
+  });
+  const standard = glyph("6211.png", 0),
+    alt = glyph("6211_alt.png", 1);
+  manifest.mockResolvedValue({
+    characters: ["我"],
+    entries: [
+      {
+        character: "我",
+        unicode: "6211",
+        defaultKey: standard.key,
+        variants: [standard, alt],
+      },
+    ],
+  });
+  let frame: (() => void) | undefined;
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+    frame = callback;
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  render.mockResolvedValue({ canvas: {}, width: 960, height: 720 });
+  const settings = reactive({ ...defaultSettings });
+  const scope = effectScope();
+  const state = scope.run(() => useHandwritingRenderer(ref("我"), settings))!;
+  await Promise.resolve();
+  frame!();
+  state.selections.value = { 我: alt.key };
+  expect(state.result.value).toBeNull();
+  await Promise.resolve();
+  frame!();
+  expect(render.mock.calls.at(-1)![2].get("我").key).toBe(alt.key);
+  expect(render.mock.calls.at(-1)![1]).toEqual(defaultSettings);
+  scope.stop();
+});
+it("ignores a manifest that completes after the component has unmounted", async () => {
+  let resolve: (value: unknown) => void = () => {};
+  manifest.mockImplementation(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  const frame = vi.fn();
+  vi.stubGlobal("requestAnimationFrame", frame);
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const scope = effectScope();
+  scope.run(() =>
+    useHandwritingRenderer(ref("我"), reactive({ ...defaultSettings })),
+  );
+  scope.stop();
+  resolve({ characters: ["我"], entries: [] });
+  await Promise.resolve();
+  expect(frame).not.toHaveBeenCalled();
 });

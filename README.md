@@ -1,119 +1,124 @@
-# Ink & Meaning — 中文手寫藝術產生器
+# Ink & Meaning — Chinese Handwriting Generator
 
-使用 Vue 3、TypeScript 與 Canvas，將精選英文短句對應到繁體中文，再用創作者親筆 PNG 字圖組成可下載的作品。只實作 Phase 1，完全在瀏覽器運作，不需要 API、後端、帳號或資料庫。
+Vue 3 + TypeScript + Vite 中文手寫藝術產生器。精選英文短句搭配繁體中文，以創作者真實透明 PNG 組成作品，支援顏色、大小、字距、橫排／直排、背景及 PNG 下載。
 
-## 啟動與驗證
+後續規格以 [handwriting-roadmap.md](./handwriting-roadmap.md) 為準；原始 Phase 1／2 規格保留於 `SPEC.md`。**Phase 3.2 已完成並經使用者驗收**；等待使用者另外確認，才進入 Phase 3.3。不自動 commit、push 或部署。
 
-需要 Node.js 20.19+（或相容的較新 LTS）與 Yarn 1.22.22（由 Corepack 管理）。
+## 啟動
 
-```sh
+```bash
 yarn install
-yarn dev
-yarn typecheck
-yarn test
-yarn lint
-yarn format:check
-yarn build
-yarn preview
+yarn vercel dev
 ```
 
-`dist/` 可部署於靜態主機。子路徑部署請使用 `vite build --base=/your-path/`；字圖路徑會遵循 Vite BASE_URL。
+依終端機顯示的網址（通常 `http://localhost:3000`）操作。Vercel CLI 需先登入並連結現有專案，六個 R2 變數需涵蓋 Development。設定更新後可執行 `yarn vercel pull --environment=development`，再重啟。此操作不部署網站。
 
-## 目前狀態與素材限制
+`yarn dev` 只啟動 Vite，不提供 Vercel API；可測試 PSD 工具，但 Generator 與字庫檢視需要 `yarn vercel dev` 或已部署的 API。
 
-包含 Love、Friendship、Wishes、Life 四類共 20 句。它們是待製作的句庫，不代表已有可下載作品。已放入部分原創手寫 PNG；未備齊字圖的短句會明確顯示缺字並停用下載。介面的中文翻譯與缺字標籤為一般文字，並非作品預覽；不會匯出一般字型或假手寫圖片。
+## R2 字庫與 Generator
 
-補上某句全部字圖後，該句即可渲染及下載。真實素材的視覺品質、透明邊界、著色與實際下載需於素材到齊後用瀏覽器驗收。測試使用 Canvas mock 驗證呼叫及計算，不是實際像素驗證。
+**R2 是唯一執行時字庫來源**，不存在本地 fallback。頁面從 `/api/glyphs/manifest` 載入完整索引，檢查缺字後只下載當前短句所需的 PNG；同字重複出現共用載入與快取。空字庫、缺字、API 失敗或圖片失敗均阻止不完整下載。
 
-## 新增字圖
+- 支援大寫 Unicode 十六進位檔名與補充平面字：`6211.png`、`20000.png`。
+- 支援 `611B.png`、`611B_alt.png`、`611B_alt2.png` 等替代版。標準 PNG 優先；只有 alt 時使用數字最小者。同名物件分別位於根目錄與 `glyphs/` 時，完整 key 仍各自保留。
+- 短句內有多版本的字會顯示選擇欄位；切換版本不改變排版設定。相同字在同張作品採相同選擇。
+- **Refresh glyph library** 重新取得索引；R2 新字不需重新部署。索引暖實例與瀏覽器快取最長各 60 秒；更新後等待伺服器快取到期再重整即可。沒有定時輪詢。
+- 圖片使用匿名 CORS，且在指派 `src` 前設定 `crossOrigin`。URL 加入 ETag／修改時間作為版本識別，避免覆蓋後沿用舊圖。
+- 圖片 Promise 快取最多 128 個 URL；失敗會移出快取以便重試。過期 render／manifest 不得覆蓋新結果，離開頁面會取消待執行的 animation frame。
+- 固定作品畫布 **480 × 360 px**，PNG 匯出 **960 × 720 px**。素材使用完整原始畫布等比例縮放，不裁切透明留白、不拉伸。排版維持既有 alpha 筆跡邊界算法，空間不足才縮短字距或重疊。
 
-1. 在 `public/glyphs/` 放入每字一張、黑色筆跡、透明背景 PNG，建議 512 × 640。
-2. 使用 Unicode code point 的大寫十六進位檔名，例如 我 → `6211.png`、愛 → `611B.png`、你 → `4F60.png`。沒有 `U+` 前綴；支援 BMP 以外字元（𠀀 → `20000.png`）。
-3. 開發伺服器會重新產生清單並重載；正式環境須重新建置部署。
-4. 更新 `src/data/phrases.ts` 可維護短句，無需逐字建立路徑對照表。
+## 環境變數
 
-Vite plugin 依實際大寫 PNG 檔名提供有型別的 virtual manifest。清單表示檔案存在，不保證圖片內容有效；載入時另檢查圖片尺寸、空白 alpha 與載入失敗。字圖建議使用合理一致的視覺大小，避免單張超過 4096 × 4096。請勿使用白底 JPG 改副檔名；系統使用完整原始 PNG，不裁切並保留全部透明留白，並不會去除白色背景。
+僅在伺服器端讀取，**不可加 `VITE_` 前綴**。參考 `.env.example`，本機設定放 `.env.local`。
 
-## 架構
+| 變數                   | 用途                                                              |
+| ---------------------- | ----------------------------------------------------------------- |
+| `R2_ACCOUNT_ID`        | 32 位十六進位 Cloudflare 帳號 ID                                  |
+| `R2_ACCESS_KEY_ID`     | R2 S3 API Access Key ID                                           |
+| `R2_SECRET_ACCESS_KEY` | R2 S3 API Secret Access Key                                       |
+| `R2_BUCKET_NAME`       | 字庫 bucket                                                       |
+| `R2_ENDPOINT`          | `https://<account-id>.r2.cloudflarestorage.com`，不含 bucket 路徑 |
+| `R2_PUBLIC_URL`        | 公開 bucket 根網址，例如 `https://pub-….r2.dev` 或自訂網域        |
 
-- `src/components/`：類別、選句、樣式、預覽與下載元件，Composition API / script setup。
-- `src/data/` 與 `src/types/`：本地短句、類別及 strict TypeScript 模型。
-- `src/composables/useHandwritingRenderer.ts`：Vue 狀態橋接，requestAnimationFrame 合併更新、revision 防止過期非同步結果覆寫、卸載清理。
-- `src/utils/glyph.ts`：Unicode 路徑與缺字檢查。
-- `src/utils/imageLoader.ts`：以路徑快取 Promise，合併同字併發請求，成功後保留快取，失敗移除供重試，15 秒逾時；讀取 alpha 檢查空白圖片，取得實際筆跡邊界供排列位置計算，不以此裁切或獨立縮放。
-- `src/utils/inkLayout.ts`：使用統一倍率後的 alpha 邊界安排實際筆跡；完整圖片仍不裁切。
-- `src/utils/layout.ts`：可獨立測試的設定驗證及排版。字元以 Array.from 拆分；空白佔格；換行建立新行；直式多行由右向左排列。
-- `src/utils/canvasRenderer.ts`：Promise.all 載入不同字圖，使用完整原始 PNG（512 × 640 圖片的 x=0、y=0、寬=512、高=640），等比例置中於字格，保留區域內的透明留白與字形位置，以獨立 tile 的 source-in 著色保留 alpha，避免背景影響著色。作品上限 16,384 px 邊長與 3,200 萬像素，防止不合理的 Canvas 配置。
-- `src/utils/download.ts`：同一張預覽畫布 toBlob 匯出 PNG，使用有意義檔名及短暫 object URL，下載後回收。
+`R2_ENDPOINT` 不是 Public Development URL；`r2.dev` 網址應填 `R2_PUBLIC_URL`。`.env`、`.env.*`、`.vercel/` 都已被 Git 忽略，僅追蹤沒有真實憑證的 `.env.example`。Vercel 的 Production 與 Development 設定分開；Production 設定變更後須由使用者自行部署才套用。
 
-使用 Vue 原生 reactive/ref/computed，不引入狀態管理套件或 Router。作品固定使用 480 × 360 邏輯畫布（匯出 960 × 720 PNG），上下保留 4 px 安全邊距，左右不額外留安全邊距，以實際筆跡使用完整寬度；PNG 的透明留白可延伸到畫布外並由最終畫布邊界裁掉，預覽不另加內距或最低高度。Character size 調整字的大小，畫布尺寸保持固定；排版依實際 alpha 筆跡邊界計算間距，不把透明留白當成字的寬高，也不為滑桿最大值提前壓縮。空間充足時完整套用 Letter spacing；不足時先縮短空隙，只有筆跡本身放不下才重疊。橫排、直排及多行都遵循相同邊距；不以 PNG 外框限制字的位置，以免透明留白再次推擠筆跡。需要重疊時，先使用完整可用寬度或高度，不會在左右仍有未用空間時提早重疊。實際 Canvas 完整填滿棋盤格寬度並等比例顯示，兩者邊界對齊，不顯示捲軸；下載與預覽使用同一排版。單字大於可用畫布時才限制單字大小，避免裁切。字元大小與字距以邏輯像素表示；正式輸出兩倍解析度，放大品質仍受原始字圖限制。每張文字 PNG 使用完整畫布等比例縮放，不做固定邊距或筆跡邊界裁切。相同尺寸畫布採相同縮放比例，不依個別筆跡邊界放大，保留全部透明留白與字形位置。建議全部文字字圖使用 512 × 640 畫布；這是單字素材尺寸，與作品畫布 480 × 360 不同。
+```bash
+yarn r2:check
+```
 
-英文優先介面、繁體中文翻譯，響應式單欄／雙欄排版；控制項含標籤、鍵盤焦點、按鈕選取狀態及載入／錯誤回饋。棋盤背景只用於顯示透明區域，不會被匯出。
+連線檢查只驗證 R2 的 bucket 列舉權限，不驗證公開 PNG 與瀏覽器 Canvas。`R2_DNS_ERROR` 表示執行環境無法解析端點，不能據此判定 Token 是否有效。遷移上傳需該 bucket 的 Object Read & Write 權限；部署的唯讀 API 僅需 Object Read。
 
-## 測試與驗收
+## Phase 3.2 遷移與驗證
 
-Vitest 覆蓋 Unicode（含 supplementary code point）、類別篩選與資料完整性、缺字、水平／直式／換行排版、設定驗證、檔名、快取成功及失敗重試、Canvas 著色與比例、背景、載入與匯出錯誤。
+`public/glyphs/` 已在遷移與使用者瀏覽器驗收完成後移除，Generator 與字庫檢視只讀 R2。以下指令保留作為遷移過程記錄，目前無需重跑已完成的遷移。
 
-素材補齊後人工驗收：選擇 I love you → 確認我愛你 → 變更顏色／字距／方向 → 切換透明／純色 → 下載並檢查 PNG 尺寸、alpha 與預覽一致；快速切換句子確認不出現過期內容；用鍵盤與窄螢幕操作。暫未加入 Playwright 或真實像素比對。
+```bash
+# 預檢：比對本地 PNG、R2 檔名與內容，不寫入或刪除
+yarn glyphs:migrate
 
-## Phase 2 路線（未實作）
+# 無同名衝突後：只上傳缺少的 PNG，並驗證完整內容與公開 CORS
+yarn glyphs:migrate --apply
 
-後續才考慮自由英文輸入與伺服端翻譯、自訂中文、多版本筆跡、進階排版及分享連結。Phase 1 使用固定翻譯讓字庫可控、保留語意品質，也能在無外部服務下工作。
+# 完成瀏覽器驗收後：重新驗證全部內容，成功才移除本地目錄
+yarn glyphs:migrate --apply --remove-local
+```
 
-## 開發者字庫管理（Glyph Manager）
+預檢會列出本地張數、R2 物件數、缺少檔案與同名衝突；成功執行的報告保存在被 Git 忽略的 `migration-reports/glyph-migration.json`。報告包含來源檔名、目標 key、大小、SHA-256 與驗證結果，不包含憑證。連線在預檢前失敗時不會產生新的成功報告。
 
-此工具是開發時的素材檢視頁，不是產品後台，也不提供上傳、刪除、登入或伺服端寫檔功能。
+- 素材完全照原始 bytes 上傳，不重新編碼、裁切、縮放或置中。
+- 同名內容不同且沒有明確保留決策時，**整批在任何上傳之前停止**；請人工決定要保留的版本，若兩版都要留，可將其中一版命名為尚未使用的 `_alt` 檔名後再遷移。腳本不會自動替換 R2 原檔。
+- 寫入使用 `If-None-Match: *`，避免預檢後有其他操作新增同名物件而被覆蓋。
+- 每張逐一下載 R2 bytes 比對 SHA-256，並以 `Origin: http://localhost:3000` 讀取公開 PNG，比對 bytes、`image/png` 與 CORS 的 `Access-Control-Allow-Origin`（`*` 或該本機來源）。這是本機來源的 HTTP 驗證，不代表正式網域也通過 CORS。
+- 所有對應 key 必須出現在重新掃描的 R2 清單。清理前再讀取本地與雲端 hash；新增、改動檔案、CORS 或網路驗證失敗，都保留本地目錄。
+- 未知檔案、子目錄、symlink、空目錄或不合法 PNG 會阻止遷移／清理；R2 的其他字圖不受影響。若中途失敗，已成功新增的檔案留在 R2，可安全重跑，不會重複覆蓋。
 
-### 開啟方式
+**目前實際狀態：** Phase 3.2 完成。本地 16 張已處理，R2 共 18 張；`60F3.png` 保留 R2 版本。遷移報告確認全部雲端內容、公開 PNG 與 CORS 通過；使用者也確認 Generator 預覽、排版及 PNG 下載正常。清理時再次核對全部本地 SHA-256 未改變、檔名與數量完全對應報告，並以本機 API 確認所有目標 key 仍存在於 R2 完整索引，才移除本地目錄。由於此執行環境無法直連 R2，最後清理沿用已通過的遷移內容驗證與使用者瀏覽器驗收，沒有宣稱重新執行 S3 圖片下載比對。報告已更新 `localRemoved: true`，前端產物不再包含本地字庫。
 
-執行 `yarn dev`，開啟終端機顯示的網址並加上 `/glyphs`，預設為 `http://localhost:5173/glyphs`。若 Vite 使用其他 port 或 base，請沿用實際網址，例如 `/your-path/glyphs`。原本首頁功能維持不變，不使用 Vue Router。
+### 瀏覽器驗收
 
-管理頁包含透明棋盤格圖片卡片、中文字、Unicode、檔名及複製按鈕。搜尋會同時篩選已有字圖與缺字清單；統計始終顯示完整字庫的數量，不受搜尋影響。若剪貼簿權限不可用，頁面提供可選取的檔名以便手動複製。
+執行 `yarn vercel dev`，逐一確認：精選短句、缺字／空字庫、索引錯誤重試、顏色／大小／字距、橫排／直排、背景、多版本切換、PNG 透明背景及 960 × 720 尺寸、快速切換沒有舊結果、新增 R2 字圖後重整可見。CORS 必須允許實際本機及正式網站來源的 GET／HEAD。
 
-### 掃描及更新
+單元測試以 Canvas 替身驗證載入順序、CORS 錯誤、來源全畫布、排版與匯出錯誤；真實瀏覽器預覽與 PNG 下載已由使用者確認正常；未執行自動逐像素比對。資料遷移、瀏覽器驗收與本地清理均已完成。本階段不增加網站寫入／刪除 API、不進入 Phase 3.3。
 
-`tooling/glyphManifest.ts` 從實際 `public/glyphs/` 掃描有型別的 virtual manifest，管理工具與 Canvas 使用相同的現有字元清單。只接受真正檔案、有效 Unicode scalar value、大寫十六進位、不帶前導零及小寫 `.png` 副檔名。不合法的 PNG 名稱會被忽略，並在開發終端與管理頁顯示警告；非 PNG 文件不列入。BMP 以外字元也可正常解析。
+## 唯讀 API
 
-新增、替換或移除 PNG 後，Vite watcher 會使清單失效並整頁重載，清除圖片與 Canvas 記憶體快取。也可按「重新掃描」，透過 Vite 既有的開發 WebSocket 重新掃描並重載；不新增後端 API。若連線失效會提示重試，可重新啟動 `yarn dev`。所有變更仍由你直接操作本機檔案。
+| 路徑                                  | 回應                                                                 |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| `/api/glyphs?q=愛&page=1&pageSize=30` | 中文／Unicode／檔名搜尋、分頁與總數；pageSize 限 30／40／50，預設 30 |
+| `/api/glyphs/manifest`                | 全部字與版本，不受管理頁分頁影響                                     |
+| `/api/glyph-index`                    | manifest 的相容別名                                                  |
+| `/api/r2-health`                      | 實際讀取最多一個物件的 ListObjectsV2 連線探測                        |
 
-### 搜尋並替換字圖
+僅 GET／HEAD，其他方法 405。錯誤為 `{ "error": { "code": "...", "message": "..." } }`，不序列化原始 SDK 訊息或憑證。清單回傳 `items`、`query`、`page`、`pageSize`、`total`、`totalPages`、`generatedAt`、`ignoredObjects`；完整索引回傳 `characters`、`entries`、字數與圖片總數，各 entry 含 `defaultKey` 與所有 `variants`。
 
-1. 搜尋 `愛`、`611B`、`U+611B` 或 `611B.png`（搜尋 Unicode 不分大小寫）。
-2. 確認卡片並按「複製檔名（不含 .png）」，例如只複製 `611B`；缺字表也採用相同方式。
-3. 將新的原創透明 PNG 命名為 `611B.png`，在檔案管理器覆蓋 `public/glyphs/611B.png`。
-4. 等待自動更新，或按「重新掃描」，確認卡片與產品預覽已換成新圖。
+掃描跟隨所有 R2 continuation token，同時請求共用一次掃描；單次掃描最多 20 秒、50,000 個物件／100 頁，JSON 最多 4,000,000 bytes。超過或回應不完整即回傳錯誤，不截斷索引，也不使用本地檔案。Functions 為 Node runtime，30 秒上限；Vercel 另行打包 API，`yarn build` 產生前端 `dist/`。
 
-統計從 `src/data/phrases.ts` 計算所有不重複且非空白的所需字元。「字庫總字數」包含未被短句使用的字；「已完成所需字」僅計算已備齊的所需字。這些數字依檔名與存在性計算，不是像素或內容品質驗證；損壞 PNG 會在卡片顯示讀取失敗而不顯示破圖。
+## Developer Tools
 
-### 正式環境隔離與測試
+`/glyphs` 與 `/upload-analyze` 只在開發模式動態載入，正式前端 build 不含工具程式與樣式；Production 若有 SPA fallback，對應路徑可能顯示一般首頁。未新增 Router 或登入系統。
 
-`src/main.ts` 只在 `import.meta.env.DEV` 且路徑為 `/glyphs` 時動態載入管理頁。production build 會移除分支及管理頁的獨立 JS/CSS；`yarn preview` 不會啟用管理工具。若靜態主機有 SPA fallback，production 的 `/glyphs` 可能顯示普通首頁，但不會顯示管理頁。原本公開 PNG 字圖仍維持公開，這不是對圖片檔案的存取限制。
+Glyph Manager 現階段僅把原有唯讀卡片、搜尋、缺字統計與複製檔名改用 R2 索引，避免本地字庫刪除後無法使用。沒有新增雲端分頁控制、管理員驗證、上傳、替換或刪除；這些是 Phase 3.3。
 
-`tests/glyphManager.test.ts` 驗證 Unicode 解析、中文／Unicode／檔名搜尋、去重統計、實際短句需求、新檔案重新掃描、非法檔名與資料夾警告，以及實際 production build 產物中不包含管理頁程式與樣式。
+Upload & Analyze 保持原有 PSD 工具：瀏覽器 Worker 解碼、確認中文字、完整透明 PNG、選取、重複字命名、單張下載、ZIP 與 UTF-8 BOM CSV。不寫入 R2，雲端上傳是 Phase 3.4。支援 8-bit RGB PSD；遮色片、效果與特殊混合需先點陣化。真實 Sketchbook PSD 相容性仍需使用者實檔驗收。
 
-## Upload & Analyze（開發環境限定）
+## 程式結構與檢查
 
-執行 `yarn dev`，從首頁的 **Upload & Analyze ↗** 進入，或開啟 `/upload-analyze`（預設 `http://localhost:5173/upload-analyze`）。字庫管理頁也有入口。使用既有的動態載入方式，沒有新增路由套件；正式建置不含頁面、入口、PSD Worker 或 ZIP 套件。正式主機若設定 SPA fallback，此路徑會顯示原本首頁。
+- `src/services/cloudGlyphLibrary.ts`：型別驗證、完整索引快取、雲端 URL 與版本。
+- `src/composables/useHandwritingRenderer.ts`：非同步索引、缺字、版本選擇與過期結果防護。
+- `src/utils/imageLoader.ts`：匿名 CORS、PNG 讀取、alpha 邊界、圖片快取。
+- `src/utils/canvasRenderer.ts`、`layout.ts`、`inkLayout.ts`：既有作品渲染與排版。
+- `shared/`：JSON 型別與 Unicode／alt 檔名解析，前後端共用。
+- `server/`、`api/`：伺服器端 R2 與唯讀 Functions。
+- `tooling/glyphMigration.ts`、`r2MigrationStore.ts`：本地遷移與雜湊／公開圖驗證，不是網站 API。
 
-### 使用流程
+```bash
+yarn format
+yarn typecheck
+yarn lint
+yarn test
+yarn build
+```
 
-1. 在 Sketchbook 使用獨立圖層繪字，將圖層名稱設定為單一中文字，匯出 **8-bit RGB PSD**。
-2. 拖曳 PSD 或點 Browse Files。新檔案會清除前一次結果；分析顯示原始畫布尺寸、圖層數及狀態。
-3. 檢查預覽與名稱。`Layer 1` 等名稱須手動修正；不需要的圖層勾選「排除」。不進行 OCR。
-4. 點卡片的 Download PNG 下載單張，或勾選後 Export Selected。Export All 不受勾選影響，會包含有效的隱藏圖層；仍有未確認圖層時會要求先修正或排除。
-5. ZIP 包含 `glyphs/` 與 UTF-8 BOM 的 `glyph_mapping.csv`。重複字依固定圖層順序命名為 `771F.png`、`771F_alt.png`、`771F_alt2.png`，勾選不同圖層不會改變檔名。
-6. 確認下載內容後，自行將需要的 PNG 放入 `public/glyphs/`；本工具完全不會寫入字庫。既有 Generator 僅使用標準 Unicode 檔名，`_alt` 是供人工挑選的替代素材，不會自動採用。
+未實作翻譯、一般使用者登入、付款、資料庫或缺字分析；後續階段須依 Roadmap 逐階段驗收及確認。
 
-PNG 以 PSD 原始寬高建立完整透明畫布，按圖層絕對座標繪製，套用圖層與上層群組透明度；不裁切透明邊界、不縮放、不置中。只有落在原始文件外的像素會被文件邊界自然截掉。預覽縮圖不影響輸出。群組容器、透明空白及完整不透明白色背景不輸出；明確命名為「背景」、`Background` 的圖層預設排除，其他可疑圖層請手動確認。隱藏圖層預設不勾選，但可自行選取。
-
-### 效能及錯誤處理
-
-PSD 在背景 Worker 中延遲逐層解碼；僅保留壓縮像素資料與小縮圖，匯出時才建立完整文件 Canvas。預覽每頁 24 個圖層，重新上傳或離開頁面會終止 Worker、撤銷縮圖 URL。單張解碼失敗會顯示 Error，不影響其他圖層。ZIP 若有個別 PNG 失敗，仍保留成功檔案，頁面會告知失敗數量，CSV 記錄錯誤，避免靜默遺漏。
-
-限制：64 MB 檔案、800 萬文件／單層像素、文件單邊 8192 px、1000 個圖層（含群組）、32 層群組、解析 90 秒、單張匯出 30 秒、ZIP 原始 PNG 合計 128 MB。超過時請拆分 PSD 或分批匯出。需要支援 Worker、OffscreenCanvas 2D 與 convertToBlob 的現代瀏覽器。
-
-### PSD 相容性與驗證範圍
-
-使用 `ag-psd` 讀取 PSD 內儲存的點陣像素，不重新繪製文字、智慧型物件或向量內容。僅支援 PSD v1、8-bit RGB；不支援 PSB、CMYK、16／32-bit。遮色片、圖層效果、剪裁及特殊混合模式（含上層群組）會標為 Error，請先在繪圖軟體中點陣化並移除相關效果；本階段不模擬 Photoshop 的合成引擎。
-
-`tests/uploadAnalyze.test.ts` 使用實際 PSD 編碼／解碼的測試文件，驗證名稱、補充平面字、巢狀群組、隱藏狀態、透明像素、原始座標、不同畫布、Worker 訊息流程、命名、單張下載、ZIP 與 CSV。Canvas API 使用測試替身，尚未完成真實瀏覽器像素驗收。先前提供的 Sketchbook PSD 在本次環境無法取用，因此其真實檔案相容性仍待驗證；不能將合成測試視為 Sketchbook 實檔驗收。
+遷移決策檔 `glyph-migration-policy.json` 的 `keepR2` 僅對明確指定的檔名生效。目前使用者指定保留 R2 的 `60F3.png`。報告以 `retained-r2` 記錄，保留本地 SHA-256 與選定雲端版本的 `expectedRemoteSha256`；下載與公開 PNG 驗證以雲端 hash 為準，選定的雲端物件若已不存在即停止。其他檔案衝突仍會阻止整批上傳。

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, reactive, ref } from "vue";
+import GlyphVariantSelector from "./components/GlyphVariantSelector.vue";
 import CategorySelector from "./components/CategorySelector.vue";
 import PhraseSelector from "./components/PhraseSelector.vue";
 import StyleControls from "./components/StyleControls.vue";
@@ -20,10 +21,8 @@ const selected = computed(
 );
 const text = computed(() => selected.value.chinese);
 const settings = reactive({ ...defaultSettings });
-const { result, loading, error, missing, retry } = useHandwritingRenderer(
-  text,
-  settings,
-);
+const { result, loading, error, missing, retry, entries, selections } =
+  useHandwritingRenderer(text, settings);
 function selectCategory(value: PhraseCategory) {
   category.value = value;
   phraseId.value = filterPhrases(value)[0]!.id;
@@ -66,6 +65,19 @@ function selectCategory(value: PhraseCategory) {
           @change="Object.assign(settings, $event)"
           @reset="Object.assign(settings, defaultSettings)"
         />
+        <GlyphVariantSelector
+          v-model="selections"
+          :entries="entries"
+          :text="text"
+        />
+        <button
+          class="library-refresh"
+          type="button"
+          :disabled="loading"
+          @click="retry"
+        >
+          Refresh glyph library
+        </button>
       </aside>
       <div class="preview-column">
         <HandwritingPreview
@@ -92,3 +104,22 @@ function selectCategory(value: PhraseCategory) {
     ><span>中文手寫 · Traditional Chinese</span>
   </footer>
 </template>
+
+<style scoped>
+.library-refresh {
+  margin-top: 16px;
+  min-height: 44px;
+  padding: 8px 0;
+  background: transparent;
+  border: 0;
+  color: var(--green);
+  text-decoration: underline;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.library-refresh:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+</style>

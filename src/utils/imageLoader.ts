@@ -1,8 +1,20 @@
 import type { Glyph } from "../types/handwriting";
-import { getGlyphPath } from "./glyph";
+import type { CloudGlyph } from "../../shared/cloudGlyph";
+import {
+  glyphImageUrl,
+  resolveCloudGlyph,
+} from "../services/cloudGlyphLibrary";
 const cache = new Map<string, Promise<Glyph>>();
-export function loadGlyph(char: string): Promise<Glyph> {
-  const path = getGlyphPath(char);
+export function loadGlyph(char: string, source?: CloudGlyph): Promise<Glyph> {
+  if (!source)
+    return resolveCloudGlyph(char).then((glyph) => loadGlyph(char, glyph));
+  if (source.character !== char)
+    return Promise.reject(
+      new Error(
+        "The selected handwriting variant does not match its character.",
+      ),
+    );
+  const path = glyphImageUrl(source);
   const cached = cache.get(path);
   if (cached) return cached;
   const pending = new Promise<Glyph>((resolve, reject) => {
@@ -60,12 +72,22 @@ export function loadGlyph(char: string): Promise<Glyph> {
           },
         });
       } catch (error) {
-        reject(error);
+        reject(
+          error instanceof Error && error.name === "SecurityError"
+            ? new Error(
+                "Cannot read cloud handwriting pixels. Please check R2 CORS settings for this website.",
+              )
+            : error,
+        );
       }
     };
+    image.crossOrigin = "anonymous";
     image.src = path;
   });
   cache.set(path, pending);
-  void pending.catch(() => cache.delete(path));
+  if (cache.size > 128) cache.delete(cache.keys().next().value!);
+  void pending.catch(() => {
+    if (cache.get(path) === pending) cache.delete(path);
+  });
   return pending;
 }
