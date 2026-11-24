@@ -8,6 +8,7 @@ import {
   type AdminConfig,
 } from "../server/admin/auth";
 import { createSessionHandler } from "../server/admin/sessionHttp";
+import { createGlyphBatchHandler } from "../server/admin/glyphBatch";
 import { createGlyphWriteHandler } from "../server/admin/glyphHttp";
 import { CloudStorageError } from "../server/errors";
 import type { GlyphWriter } from "../server/admin/glyphWrites";
@@ -52,7 +53,9 @@ beforeAll(async () => {
             ? createSessionHandler("session", () => config)
             : path === "/api/glyphs"
               ? createGlyphWriteHandler("upload", deps)
-              : createGlyphWriteHandler("delete", deps);
+              : path === "/api/glyphs/batch"
+                ? createGlyphBatchHandler(deps)
+                : createGlyphWriteHandler("delete", deps);
     void handler(req, res);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -132,4 +135,57 @@ it("rejects excessive raw login bodies before password verification", async () =
     body: JSON.stringify({ password: "x".repeat(20000) }),
   });
   expect(response.status).toBe(413);
+});
+
+it("protects raw HTTP batches with login, exact Origin and CSRF", async () => {
+  const headers = { "Content-Type": "application/json", Origin: base };
+  const login = await fetch(base + "/api/admin/login", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ password }),
+  });
+  const cookie = login.headers.get("set-cookie")!.split(";")[0]!;
+  const session = await login.json();
+  const image = new PNG({ width: 2, height: 3 });
+  image.data[3] = 255;
+  const pngBase64 = PNG.sync.write(image).toString("base64");
+  const body = JSON.stringify({
+    items: [
+      {
+        id: 1,
+        character: "你",
+        filename: "4F60.png",
+        key: "4F60.png",
+        overwrite: false,
+        pngBase64,
+      },
+    ],
+  });
+  const attempts: Record<string, string>[] = [
+    {},
+    { Cookie: cookie },
+    {
+      Cookie: cookie,
+      "X-CSRF-Token": session.csrfToken,
+      Origin: "https://other.example",
+    },
+  ];
+  for (const custom of attempts) {
+    const denied = await fetch(base + "/api/glyphs/batch", {
+      method: "POST",
+      headers: { ...headers, ...custom },
+      body,
+    });
+    expect([401, 403]).toContain(denied.status);
+    expect(objects.has("4F60.png")).toBe(false);
+  }
+  const saved = await fetch(base + "/api/glyphs/batch", {
+    method: "POST",
+    headers: { ...headers, Cookie: cookie, "X-CSRF-Token": session.csrfToken },
+    body,
+  });
+  expect(saved.status).toBe(200);
+  expect((await saved.json()).results[0].status).toBe("success");
+  expect(PNG.sync.read(objects.get("4F60.png")!).data[7]).toBe(0);
+  objects.clear();
 });

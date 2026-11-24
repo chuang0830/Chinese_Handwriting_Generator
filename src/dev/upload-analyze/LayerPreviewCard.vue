@@ -41,7 +41,7 @@ const emit = defineEmits<{
         ><span v-if="layer.hidden">隱藏</span>
       </p>
       <p class="muted">
-        位置 {{ layer.left }}, {{ layer.top }} · {{ layer.width }} ×
+        {{ layer.width }} ×
         {{ layer.height }}
       </p>
       <p v-if="layer.error" class="error">{{ layer.error }}</p>

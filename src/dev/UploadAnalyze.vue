@@ -12,6 +12,7 @@ import {
   downloadBlob,
   exportCandidates,
 } from "./upload-analyze/zipExporter";
+import CloudUploadPanel from "./upload-analyze/CloudUploadPanel.vue";
 import PsdUploader from "./upload-analyze/PsdUploader.vue";
 import LayerPreviewCard from "./upload-analyze/LayerPreviewCard.vue";
 const home = import.meta.env.BASE_URL;
@@ -19,6 +20,7 @@ const layers = ref<ImportLayer[]>([]),
   filename = ref(""),
   fileSize = ref(0),
   dimensions = ref("");
+const cloudUploading = ref(false);
 const processing = ref(false),
   exporting = ref(false),
   notice = ref(""),
@@ -231,7 +233,7 @@ onUnmounted(() => {
       </nav>
     </header>
     <PsdUploader
-      :disabled="exporting"
+      :disabled="exporting || cloudUploading"
       :processing="processing"
       :layer-count="layers.length"
       @file="upload"
@@ -242,8 +244,8 @@ onUnmounted(() => {
       {{ processing ? "正在解析圖層…" : dimensions ? "解析完成" : "尚未完成" }}
     </p>
     <p class="muted">
-      保留 PSD
-      原始畫布、透明背景與筆跡位置。此工具只產生下載檔案，不會修改網站字庫。含遮色片、特效或特殊混合的圖層請先點陣化。
+      保留 PSD 原始畫布、透明背景與筆跡位置。可下載檔案，或確認後上傳 R2
+      字庫。含遮色片、特效或特殊混合的圖層請先點陣化。
     </p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <div
@@ -286,22 +288,22 @@ onUnmounted(() => {
     </section>
     <section class="export-actions" aria-label="Export Actions">
       <button
-        :disabled="processing || exporting || !layers.length"
+        :disabled="processing || exporting || cloudUploading || !layers.length"
         @click="selectAll(true)"
       >
         Select All</button
       ><button
-        :disabled="processing || exporting || !layers.length"
+        :disabled="processing || exporting || cloudUploading || !layers.length"
         @click="selectAll(false)"
       >
         Deselect All</button
       ><button
-        :disabled="processing || exporting || !selectedCount"
+        :disabled="processing || exporting || cloudUploading || !selectedCount"
         @click="exportZip('selected')"
       >
         Export Selected ({{ selectedCount }})</button
       ><button
-        :disabled="processing || exporting || !stats.ready"
+        :disabled="processing || exporting || cloudUploading || !stats.ready"
         @click="exportZip('all')"
       >
         {{ exporting ? "產生下載中…" : "Export All" }}
@@ -312,6 +314,13 @@ onUnmounted(() => {
       包含有效隱藏圖層；待確認圖層請修正或勾選「排除」。重複字會保留為 _alt
       版本。
     </p>
+    <CloudUploadPanel
+      v-if="dimensions && !processing"
+      :layers="analyzed"
+      :get-png="getPng"
+      :disabled="processing || exporting"
+      @busy="cloudUploading = $event"
+    />
     <section
       :aria-busy="processing"
       class="layer-grid"
@@ -321,7 +330,7 @@ onUnmounted(() => {
         v-for="layer in displayed"
         :key="layer.id"
         :layer="layer"
-        :disabled="processing || exporting"
+        :disabled="processing || exporting || cloudUploading"
         :downloading="downloading === layer.id"
         @character="update(layer.id, { character: $event })"
         @selected="update(layer.id, { selected: $event })"

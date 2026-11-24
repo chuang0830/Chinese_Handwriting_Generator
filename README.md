@@ -2,18 +2,18 @@
 
 Vue 3 + TypeScript + Vite 中文手寫藝術產生器。精選英文短句搭配繁體中文，以創作者真實透明 PNG 組成作品，支援顏色、大小、字距、橫排／直排、背景及 PNG 下載。
 
-後續規格以 [handwriting-roadmap.md](./handwriting-roadmap.md) 為準；原始 Phase 1／2 規格保留於 `SPEC.md`。**Phase 3.2 已驗收，Phase 3.3 已實作，待設定及實際操作驗收**；確認後才進入 Phase 3.4。不自動 commit、push 或部署。
+後續規格以 [handwriting-roadmap.md](./handwriting-roadmap.md) 為準；原始 Phase 1／2 規格保留於 `SPEC.md`。**Phase 3.4 已完成，使用者確認驗收並授權提交及部署**；Phase 3.5 仍待另行確認。不自動 commit、push 或部署。
 
 ## 啟動
 
 ```bash
 yarn install
-yarn vercel dev
+yarn dev
 ```
 
 依終端機顯示的網址（通常 `http://localhost:3000`）操作。Vercel CLI 需先登入並連結現有專案，六個 R2 變數需涵蓋 Development。設定更新後可執行 `yarn vercel pull --environment=development`，再重啟。此操作不部署網站。
 
-`yarn dev` 只啟動 Vite，不提供 Vercel API；可測試 PSD 工具，但 Generator 與字庫檢視需要 `yarn vercel dev` 或已部署的 API。
+`yarn dev` 啟動 Vercel 開發環境（前端及 API）；`yarn dev:vite` 僅啟動 Vite，適合單純調整樣式。`vercel.json` 明確指定內部使用 Vite，避免重複呼叫 `vercel dev`。
 
 ## R2 字庫與 Generator
 
@@ -76,7 +76,7 @@ yarn glyphs:migrate --apply --remove-local
 
 ### 瀏覽器驗收
 
-執行 `yarn vercel dev`，逐一確認：精選短句、缺字／空字庫、索引錯誤重試、顏色／大小／字距、橫排／直排、背景、多版本切換、PNG 透明背景及 960 × 720 尺寸、快速切換沒有舊結果、新增 R2 字圖後重整可見。CORS 必須允許實際本機及正式網站來源的 GET／HEAD。
+執行 `yarn dev`，逐一確認：精選短句、缺字／空字庫、索引錯誤重試、顏色／大小／字距、橫排／直排、背景、多版本切換、PNG 透明背景及 960 × 720 尺寸、快速切換沒有舊結果、新增 R2 字圖後重整可見。CORS 必須允許實際本機及正式網站來源的 GET／HEAD。
 
 單元測試以 Canvas 替身驗證載入順序、CORS 錯誤、來源全畫布、排版與匯出錯誤；真實瀏覽器預覽與 PNG 下載已由使用者確認正常；未執行自動逐像素比對。資料遷移、瀏覽器驗收與本地清理均已完成。以上為 Phase 3.2 的驗收紀錄。
 
@@ -99,7 +99,7 @@ yarn glyphs:migrate --apply --remove-local
 
 Glyph Manager 支援 R2 搜尋、每頁 30／40／50 筆、缺字統計、預覽、下載、新增 PNG、確認覆蓋及確認刪除。勾選確認並使用物件 ETag 避免操作舊版本。
 
-Upload & Analyze 保持原有 PSD 工具：瀏覽器 Worker 解碼、確認中文字、完整透明 PNG、選取、重複字命名、單張下載、ZIP 與 UTF-8 BOM CSV。不寫入 R2，雲端上傳是 Phase 3.4。支援 8-bit RGB PSD；遮色片、效果與特殊混合需先點陣化。真實 Sketchbook PSD 相容性仍需使用者實檔驗收。
+Upload & Analyze 保持原有 PSD 工具：瀏覽器 Worker 解碼、確認中文字、完整透明 PNG、選取、重複字命名、單張下載、ZIP 與 UTF-8 BOM CSV。Phase 3.4 加入明確確認後的 R2 上傳。支援 8-bit RGB PSD；遮色片、效果與特殊混合需先點陣化。真實 Sketchbook PSD 相容性仍需使用者實檔驗收。
 
 ## 程式結構與檢查
 
@@ -127,7 +127,7 @@ yarn build
 
 1. 執行 `yarn admin:setup`，輸入至少 8 字元的管理密碼。腳本不回顯密碼，將雜湊、隨機簽章密鑰及本機 origin 寫入 `.env.local`，不儲存明文。
 2. 在 Vercel 設定 `ADMIN_PASSWORD_HASH`、`ADMIN_SESSION_SECRET`、`ADMIN_ALLOWED_ORIGIN`，不加 `VITE_`。Development origin 為 `http://localhost:3000`；Production 使用實際 HTTPS 網域，不含結尾斜線。Preview 若要使用工具，也須設定相符 origin。
-3. Vercel Functions 使用的 Development 變數也必須設定；執行 `yarn vercel pull --environment=development` 後重新啟動 `yarn vercel dev`。請先確認遠端已存妥三個值，避免 pull 覆蓋本機設定。
+3. Vercel Functions 使用的 Development 變數也必須設定；執行 `yarn vercel pull --environment=development` 後重新啟動 `yarn dev`。請先確認遠端已存妥三個值，避免 pull 覆蓋本機設定。
 4. R2 token 需具指定 bucket 的物件讀寫權限。正式環境另於 Vercel Firewall 設定 `/api/admin/login` POST 的每 IP 每分鐘 5 次限制；程式內限制僅對單一 Function instance 有效，不能代替平台限流。
 
 登入以 scrypt 雜湊驗證，四小時有效的簽章 HttpOnly／SameSite=Strict cookie 保存 session，HTTPS 加 Secure。寫入需精確 Origin 與 CSRF token。登出清除目前瀏覽器 cookie；無資料庫的 session 無法單獨撤銷已被複製的 cookie，輪換 session secret 或密碼雜湊可使既有 session 全部失效。
@@ -146,4 +146,20 @@ PNG 限 2 MB、單邊最多 4096 px、總像素最多 400 萬；伺服器驗證 
 
 寫入後更新 R2 `_system/glyph-revision`，使不同 Function instance 重新載入索引；此物件不列為字圖。若圖片已更新而標記失敗，畫面提供重新整理索引操作，不應重複上傳。Generator 於重新聚焦或同來源管理頁通知時更新索引及圖片版本。
 
-自動測試使用測試替身，不寫入真實 R2。目前仍須完成：設定管理密碼、瀏覽器登入／登出、實際新增／覆蓋／刪除測試圖片、跨頁更新及正式網域驗收。Upload & Analyze 此階段僅加登入保護，PSD 批次上傳 R2 留待 Phase 3.4。不自動 commit、push 或部署。
+自動測試使用測試替身，不寫入真實 R2。Phase 3.3 已經使用者確認登入及字庫操作正常。不自動 commit、push 或部署。
+
+## Phase 3.4：PSD 圖層直接上傳 R2
+
+登入 `/upload-analyze` 後：
+
+1. 選擇 Sketchbook PSD，等待分析完成；確認中文字、圖層勾選及排除狀態。
+2. 「上傳雲端字庫」會讀取完整雲端索引，避開已有檔名及同批圖層，建議下一個可用 Unicode／alt 檔名。必要時可按「重新比對雲端」。
+3. 可手動修改各圖層的雲端 PNG 檔名，例如 `611B.png`、`611B_alt.png`、`611B_alt2.png`。編碼必須對應已確認的單一中文字；同批重名會阻擋。雲端檔名與原有 PNG／ZIP／CSV 下載命名分開，原下載行為保留。
+4. 若手動指定已存在的檔名，必須勾選該檔案的覆蓋確認；使用比對時的 ETag 條件寫入。雲端版本變更後會取消覆蓋確認，需再次確認。
+5. Upload Selected 只處理勾選且有效的圖層；Upload All 包含有效隱藏圖層，但不包含空白、錯誤或明確排除項目。有待確認的圖層須先修正或排除。
+6. 實際已處理圖層數顯示進度，分別統計成功／失敗／略過。個別 PNG 產生或上傳失敗不會阻止其他圖層；「重試失敗項目」保留檔名。若連線中斷但雲端已存檔，重新比對後須明確確認同名檔案；API 比對相同 bytes 可安全回報已完成，不自動新增另一個 alt。
+7. 上傳後更新雲端版本標記及前端索引，Glyph Manager 與 Generator 可讀取新字圖。若圖片已存而索引更新失敗，顯示警告及「重試索引同步」，不必重新上傳圖片。
+
+新增受管理員 session、Origin 及 CSRF 保護的 POST `/api/glyphs/batch`。JSON `{ items: [{ id, character, filename, key, overwrite, expectedEtag?, pngBase64 }] }`，回應逐項 `results`（success／failed、code、message）。每請求限 1–2 項、JSON 最多 3 MB，並沿用單張 PNG 的 2 MB／4096 px／400 萬像素限制。前端依序逐張產生 PNG 並呼叫此端點，不一次保留所有完整 PNG。API 可回傳部分成功；若先前項目處理較久，後續項目會回報尚未上傳、需重試。
+
+沒有新套件或新環境變數。不新增本地字庫、資料庫、翻譯或自動部署。使用者已完成上傳操作並確認本階段驗收；真實斷線重試尚未人工驗證，相關錯誤流程由自動測試覆蓋。自動測試使用產生的透明測試 PNG 與記憶體儲存替身，並未操作真實 R2 字庫。
