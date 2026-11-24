@@ -1,6 +1,7 @@
 import {
   S3Client,
   ListObjectsV2Command,
+  HeadObjectCommand,
   type ListObjectsV2CommandOutput,
 } from "@aws-sdk/client-s3";
 import { CloudStorageError, storageFailure } from "./errors.js";
@@ -93,15 +94,17 @@ export function readR2Config(env: NodeJS.ProcessEnv = process.env): R2Config {
     publicUrl: publicUrl.toString().replace(/\/$/, ""),
   };
 }
+export const GLYPH_REVISION_KEY = "_system/glyph-revision";
 export interface R2Reader {
+  revision?(): Promise<string>;
   list(
     continuationToken?: string,
     maxKeys?: number,
     signal?: AbortSignal,
   ): Promise<ListObjectsV2CommandOutput>;
 }
-export function createR2Reader(config: R2Config): R2Reader {
-  const client = new S3Client({
+export function createR2Client(config: R2Config): S3Client {
+  return new S3Client({
     region: "auto",
     endpoint: config.endpoint,
     forcePathStyle: true,
@@ -110,8 +113,35 @@ export function createR2Reader(config: R2Config): R2Reader {
       secretAccessKey: config.secretAccessKey,
     },
     maxAttempts: 2,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
   });
+}
+export function createR2Reader(config: R2Config): R2Reader {
+  const client = createR2Client(config);
   return {
+    async revision() {
+      try {
+        const result = await client.send(
+          new HeadObjectCommand({
+            Bucket: config.bucket,
+            Key: GLYPH_REVISION_KEY,
+          }),
+          { abortSignal: AbortSignal.timeout(5000) },
+        );
+        return result.ETag ?? result.LastModified?.toISOString() ?? "initial";
+      } catch (error) {
+        if (
+          error &&
+          typeof error === "object" &&
+          "$metadata" in error &&
+          (error.$metadata as { httpStatusCode?: number }).httpStatusCode ===
+            404
+        )
+          return "initial";
+        throw storageFailure(error);
+      }
+    },
     async list(continuationToken, maxKeys = 1000, signal) {
       try {
         return await client.send(

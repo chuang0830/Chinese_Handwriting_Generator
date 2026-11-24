@@ -222,7 +222,7 @@ onUnmounted(() => {
   <main class="upload-analyze">
     <header>
       <div>
-        <p class="eyebrow">DEVELOPER TOOLS · DEVELOPMENT ONLY</p>
+        <p class="eyebrow">ADMIN TOOLS</p>
         <h1>Upload &amp; Analyze</h1>
         <p>從 Sketchbook 圖層，整理你的手寫中文字。</p>
       </div>

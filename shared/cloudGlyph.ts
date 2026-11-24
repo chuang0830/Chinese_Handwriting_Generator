@@ -19,6 +19,8 @@ export interface GlyphSnapshot {
 export interface GlyphListResponse {
   items: readonly CloudGlyph[];
   query: string;
+  totalGlyphs: number;
+  totalCharacters: number;
   page: number;
   pageSize: 30 | 40 | 50;
   total: number;

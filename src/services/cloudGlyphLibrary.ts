@@ -81,6 +81,21 @@ export function validateManifest(value: unknown): GlyphIndexResponse {
     throw invalid();
   return value as unknown as GlyphIndexResponse;
 }
+let cacheEpoch = 0;
+export function invalidateCloudManifest(notify = false) {
+  cacheEpoch++;
+  cache = undefined;
+  expires = 0;
+  inflight = undefined;
+  if (notify && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("glyph-library-updated"));
+    try {
+      localStorage.setItem("glyph-library-revision", String(Date.now()));
+    } catch {
+      /* Cross-tab refresh is optional. */
+    }
+  }
+}
 let cache: GlyphIndexResponse | undefined,
   expires = 0,
   inflight: Promise<GlyphIndexResponse> | undefined;
@@ -89,7 +104,8 @@ export function loadCloudManifest(
 ): Promise<GlyphIndexResponse> {
   if (!refresh && cache && Date.now() < expires) return Promise.resolve(cache);
   if (inflight) return inflight;
-  inflight = (async () => {
+  const epoch = cacheEpoch;
+  const pending = Promise.resolve().then(async () => {
     try {
       const response = await fetch(
         `${import.meta.env.BASE_URL}api/glyphs/manifest`,
@@ -100,8 +116,10 @@ export function loadCloudManifest(
           "Cloud handwriting is temporarily unavailable. Please try again.",
         );
       const result = validateManifest(await response.json());
-      cache = result;
-      expires = Date.now() + 60000;
+      if (epoch === cacheEpoch) {
+        cache = result;
+        expires = Date.now() + 60000;
+      }
       return result;
     } catch (error) {
       if (
@@ -115,10 +133,11 @@ export function loadCloudManifest(
         ? error
         : new Error("Could not load cloud handwriting.");
     } finally {
-      inflight = undefined;
+      if (epoch === cacheEpoch) inflight = undefined;
     }
-  })();
-  return inflight;
+  });
+  inflight = pending;
+  return pending;
 }
 export function glyphImageUrl(
   glyph: Pick<CloudGlyph, "url" | "etag" | "lastModified">,

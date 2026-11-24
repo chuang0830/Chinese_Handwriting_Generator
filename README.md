@@ -2,7 +2,7 @@
 
 Vue 3 + TypeScript + Vite 中文手寫藝術產生器。精選英文短句搭配繁體中文，以創作者真實透明 PNG 組成作品，支援顏色、大小、字距、橫排／直排、背景及 PNG 下載。
 
-後續規格以 [handwriting-roadmap.md](./handwriting-roadmap.md) 為準；原始 Phase 1／2 規格保留於 `SPEC.md`。**Phase 3.2 已完成並經使用者驗收**；等待使用者另外確認，才進入 Phase 3.3。不自動 commit、push 或部署。
+後續規格以 [handwriting-roadmap.md](./handwriting-roadmap.md) 為準；原始 Phase 1／2 規格保留於 `SPEC.md`。**Phase 3.2 已驗收，Phase 3.3 已實作，待設定及實際操作驗收**；確認後才進入 Phase 3.4。不自動 commit、push 或部署。
 
 ## 啟動
 
@@ -78,7 +78,7 @@ yarn glyphs:migrate --apply --remove-local
 
 執行 `yarn vercel dev`，逐一確認：精選短句、缺字／空字庫、索引錯誤重試、顏色／大小／字距、橫排／直排、背景、多版本切換、PNG 透明背景及 960 × 720 尺寸、快速切換沒有舊結果、新增 R2 字圖後重整可見。CORS 必須允許實際本機及正式網站來源的 GET／HEAD。
 
-單元測試以 Canvas 替身驗證載入順序、CORS 錯誤、來源全畫布、排版與匯出錯誤；真實瀏覽器預覽與 PNG 下載已由使用者確認正常；未執行自動逐像素比對。資料遷移、瀏覽器驗收與本地清理均已完成。本階段不增加網站寫入／刪除 API、不進入 Phase 3.3。
+單元測試以 Canvas 替身驗證載入順序、CORS 錯誤、來源全畫布、排版與匯出錯誤；真實瀏覽器預覽與 PNG 下載已由使用者確認正常；未執行自動逐像素比對。資料遷移、瀏覽器驗收與本地清理均已完成。以上為 Phase 3.2 的驗收紀錄。
 
 ## 唯讀 API
 
@@ -89,15 +89,15 @@ yarn glyphs:migrate --apply --remove-local
 | `/api/glyph-index`                    | manifest 的相容別名                                                  |
 | `/api/r2-health`                      | 實際讀取最多一個物件的 ListObjectsV2 連線探測                        |
 
-僅 GET／HEAD，其他方法 405。錯誤為 `{ "error": { "code": "...", "message": "..." } }`，不序列化原始 SDK 訊息或憑證。清單回傳 `items`、`query`、`page`、`pageSize`、`total`、`totalPages`、`generatedAt`、`ignoredObjects`；完整索引回傳 `characters`、`entries`、字數與圖片總數，各 entry 含 `defaultKey` 與所有 `variants`。
+以上為公開 GET／HEAD 讀取介面；Phase 3.3 另加入受保護的管理操作。錯誤為 `{ "error": { "code": "...", "message": "..." } }`，不序列化原始 SDK 訊息或憑證。清單回傳 `items`、`query`、`page`、`pageSize`、`total`、`totalPages`、`generatedAt`、`ignoredObjects`；完整索引回傳 `characters`、`entries`、字數與圖片總數，各 entry 含 `defaultKey` 與所有 `variants`。
 
 掃描跟隨所有 R2 continuation token，同時請求共用一次掃描；單次掃描最多 20 秒、50,000 個物件／100 頁，JSON 最多 4,000,000 bytes。超過或回應不完整即回傳錯誤，不截斷索引，也不使用本地檔案。Functions 為 Node runtime，30 秒上限；Vercel 另行打包 API，`yarn build` 產生前端 `dist/`。
 
 ## Developer Tools
 
-`/glyphs` 與 `/upload-analyze` 只在開發模式動態載入，正式前端 build 不含工具程式與樣式；Production 若有 SPA fallback，對應路徑可能顯示一般首頁。未新增 Router 或登入系統。
+`/glyphs` 與 `/upload-analyze` 在開發及正式環境皆提供首頁入口，進入後須管理員登入；Generator 保持公開。未新增 Router 或資料庫。
 
-Glyph Manager 現階段僅把原有唯讀卡片、搜尋、缺字統計與複製檔名改用 R2 索引，避免本地字庫刪除後無法使用。沒有新增雲端分頁控制、管理員驗證、上傳、替換或刪除；這些是 Phase 3.3。
+Glyph Manager 支援 R2 搜尋、每頁 30／40／50 筆、缺字統計、預覽、下載、新增 PNG、確認覆蓋及確認刪除。勾選確認並使用物件 ETag 避免操作舊版本。
 
 Upload & Analyze 保持原有 PSD 工具：瀏覽器 Worker 解碼、確認中文字、完整透明 PNG、選取、重複字命名、單張下載、ZIP 與 UTF-8 BOM CSV。不寫入 R2，雲端上傳是 Phase 3.4。支援 8-bit RGB PSD；遮色片、效果與特殊混合需先點陣化。真實 Sketchbook PSD 相容性仍需使用者實檔驗收。
 
@@ -122,3 +122,28 @@ yarn build
 未實作翻譯、一般使用者登入、付款、資料庫或缺字分析；後續階段須依 Roadmap 逐階段驗收及確認。
 
 遷移決策檔 `glyph-migration-policy.json` 的 `keepR2` 僅對明確指定的檔名生效。目前使用者指定保留 R2 的 `60F3.png`。報告以 `retained-r2` 記錄，保留本地 SHA-256 與選定雲端版本的 `expectedRemoteSha256`；下載與公開 PNG 驗證以雲端 hash 為準，選定的雲端物件若已不存在即停止。其他檔案衝突仍會阻止整批上傳。
+
+## Phase 3.3 管理員設定與驗收
+
+1. 執行 `yarn admin:setup`，輸入至少 8 字元的管理密碼。腳本不回顯密碼，將雜湊、隨機簽章密鑰及本機 origin 寫入 `.env.local`，不儲存明文。
+2. 在 Vercel 設定 `ADMIN_PASSWORD_HASH`、`ADMIN_SESSION_SECRET`、`ADMIN_ALLOWED_ORIGIN`，不加 `VITE_`。Development origin 為 `http://localhost:3000`；Production 使用實際 HTTPS 網域，不含結尾斜線。Preview 若要使用工具，也須設定相符 origin。
+3. Vercel Functions 使用的 Development 變數也必須設定；執行 `yarn vercel pull --environment=development` 後重新啟動 `yarn vercel dev`。請先確認遠端已存妥三個值，避免 pull 覆蓋本機設定。
+4. R2 token 需具指定 bucket 的物件讀寫權限。正式環境另於 Vercel Firewall 設定 `/api/admin/login` POST 的每 IP 每分鐘 5 次限制；程式內限制僅對單一 Function instance 有效，不能代替平台限流。
+
+登入以 scrypt 雜湊驗證，四小時有效的簽章 HttpOnly／SameSite=Strict cookie 保存 session，HTTPS 加 Secure。寫入需精確 Origin 與 CSRF token。登出清除目前瀏覽器 cookie；無資料庫的 session 無法單獨撤銷已被複製的 cookie，輪換 session secret 或密碼雜湊可使既有 session 全部失效。
+
+| API                                    | 用途                      |
+| -------------------------------------- | ------------------------- |
+| POST `/api/admin/login`                | 密碼登入                  |
+| GET `/api/admin/session`               | 檢查登入與取得 CSRF token |
+| POST `/api/admin/logout`               | 登出                      |
+| POST `/api/glyphs`                     | 新增／確認覆蓋 PNG        |
+| DELETE `/api/glyphs/[filename]`        | 確認刪除                  |
+| GET `/api/admin/download?key=6211.png` | PNG 附件下載              |
+| POST `/api/admin/reindex`              | 修復字庫版本標記          |
+
+PNG 限 2 MB、單邊最多 4096 px、總像素最多 400 萬；伺服器驗證 PNG 解碼、CRC 及非全透明，儲存原始 bytes，不裁切或縮放。保留 Unicode、`_alt`、`_alt2` 命名。新增使用 IfNoneMatch，覆蓋使用 IfMatch。刪除先 HEAD 比對 ETag 再 DELETE；R2 未提供此流程的原子條件刪除保證，請避免同時對同一檔案進行刪除及覆蓋。
+
+寫入後更新 R2 `_system/glyph-revision`，使不同 Function instance 重新載入索引；此物件不列為字圖。若圖片已更新而標記失敗，畫面提供重新整理索引操作，不應重複上傳。Generator 於重新聚焦或同來源管理頁通知時更新索引及圖片版本。
+
+自動測試使用測試替身，不寫入真實 R2。目前仍須完成：設定管理密碼、瀏覽器登入／登出、實際新增／覆蓋／刪除測試圖片、跨頁更新及正式網域驗收。Upload & Analyze 此階段僅加登入保護，PSD 批次上傳 R2 留待 Phase 3.4。不自動 commit、push 或部署。

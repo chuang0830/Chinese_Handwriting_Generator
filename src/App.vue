@@ -10,9 +10,9 @@ import { phrases, filterPhrases } from "./data/phrases";
 import type { PhraseCategory } from "./types/phrase";
 import { defaultSettings } from "./types/handwriting";
 import { useHandwritingRenderer } from "./composables/useHandwritingRenderer";
-const DeveloperEntry = import.meta.env.DEV
-  ? defineAsyncComponent(() => import("./dev/GlyphManagerLink.vue"))
-  : null;
+const DeveloperEntry = defineAsyncComponent(
+  () => import("./dev/GlyphManagerLink.vue"),
+);
 const category = ref<PhraseCategory>("love");
 const phraseId = ref("love-001");
 const options = computed(() => filterPhrases(category.value));

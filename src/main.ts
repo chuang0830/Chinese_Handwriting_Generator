@@ -1,24 +1,16 @@
 import { createApp } from "vue";
 import App from "./App.vue";
 import "./style.css";
-
-// Vite replaces DEV with false in production, removing this import and its chunk.
-if (
-  import.meta.env.DEV &&
-  window.location.pathname.replace(/\/$/, "") ===
-    `${import.meta.env.BASE_URL}upload-analyze`
-) {
-  void import("./dev/UploadAnalyze.vue").then(({ default: UploadAnalyze }) =>
-    createApp(UploadAnalyze).mount("#app"),
+const path = window.location.pathname.replace(/\/$/, "");
+const base = import.meta.env.BASE_URL;
+const tool =
+  path === `${base}glyphs`
+    ? "glyphs"
+    : path === `${base}upload-analyze`
+      ? "upload-analyze"
+      : null;
+if (tool) {
+  void import("./admin/AdminTools.vue").then(({ default: AdminTools }) =>
+    createApp(AdminTools, { tool }).mount("#app"),
   );
-} else if (
-  import.meta.env.DEV &&
-  window.location.pathname.replace(/\/$/, "") ===
-    `${import.meta.env.BASE_URL}glyphs`
-) {
-  void import("./dev/GlyphManager.vue").then(({ default: GlyphManager }) => {
-    createApp(GlyphManager).mount("#app");
-  });
-} else {
-  createApp(App).mount("#app");
-}
+} else createApp(App).mount("#app");

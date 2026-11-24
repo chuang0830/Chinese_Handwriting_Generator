@@ -6,7 +6,7 @@ import type {
 } from "../shared/cloudGlyph.js";
 import type { R2Reader } from "./r2.js";
 import { CloudStorageError, storageFailure } from "./errors.js";
-import { getR2Runtime } from "./r2.js";
+import { getR2Runtime, GLYPH_REVISION_KEY } from "./r2.js";
 
 import { parseCloudGlyphKey } from "../shared/glyphFilename.js";
 export { parseCloudGlyphKey } from "../shared/glyphFilename.js";
@@ -34,6 +34,7 @@ export async function scanCloudGlyphs(
         );
       const page = await reader.list(token, 1000, signal);
       for (const item of page.Contents ?? []) {
+        if (item.Key === GLYPH_REVISION_KEY) continue;
         if (++objects > 50000)
           throw new CloudStorageError(
             "R2_LIBRARY_TOO_LARGE",
@@ -95,22 +96,32 @@ export function createGlyphRepository(
 ) {
   let cached: GlyphSnapshot | undefined,
     expiresAt = 0,
-    inflight: Promise<GlyphSnapshot> | undefined;
+    inflight: Promise<GlyphSnapshot> | undefined,
+    epoch = 0;
   return {
+    invalidate() {
+      epoch++;
+      cached = undefined;
+      expiresAt = 0;
+      inflight = undefined;
+    },
     async snapshot(): Promise<GlyphSnapshot> {
       if (cached && now() < expiresAt) return cached;
       if (inflight) return inflight;
-      inflight = load()
+      const current = epoch;
+      const pending = load()
         .then((snapshot) => {
-          cached = snapshot;
-          expiresAt = now() + ttl;
+          if (current === epoch) {
+            cached = snapshot;
+            expiresAt = now() + ttl;
+          }
           return snapshot;
         })
         .finally(() => {
-          inflight = undefined;
+          if (inflight === pending) inflight = undefined;
         });
-      // A failed refresh is an error; don't silently return stale data or fall back to local PNGs.
-      return inflight;
+      inflight = pending;
+      return pending;
     },
   };
 }
@@ -118,7 +129,19 @@ const repository = createGlyphRepository(() => {
   const { reader, config } = getR2Runtime();
   return scanCloudGlyphs(reader, config.publicUrl);
 });
-export const getCloudGlyphSnapshot = () => repository.snapshot();
+let lastRevision: string | undefined;
+export function invalidateGlyphSnapshot() {
+  repository.invalidate();
+}
+export const getCloudGlyphSnapshot = async () => {
+  const { reader } = getR2Runtime();
+  const revision = await reader.revision?.();
+  if (revision !== lastRevision) {
+    lastRevision = revision;
+    repository.invalidate();
+  }
+  return repository.snapshot();
+};
 
 function singleParam(
   params: URLSearchParams,
@@ -177,6 +200,8 @@ export function listCloudGlyphs(
     page,
     pageSize,
     total: matched.length,
+    totalGlyphs: snapshot.glyphs.length,
+    totalCharacters: new Set(snapshot.glyphs.map((g) => g.character)).size,
     totalPages: Math.ceil(matched.length / pageSize),
     generatedAt: snapshot.generatedAt,
     ignoredObjects: snapshot.ignoredObjects,

@@ -1,73 +1,247 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import type {
+  CloudGlyph,
+  GlyphListResponse,
+  GlyphIndexResponse,
+} from "../../shared/cloudGlyph";
 import {
-  loadCloudManifest,
   glyphImageUrl,
+  invalidateCloudManifest,
+  loadCloudManifest,
 } from "../services/cloudGlyphLibrary";
-import type { CloudGlyph } from "../../shared/cloudGlyph";
-const cloudEntries = ref<CloudGlyph[]>([]);
-const warnings = ref<string[]>([]);
-import { phrases } from "../data/phrases";
+import { adminFetch, adminJson, AdminApiError } from "../services/adminSession";
 import { glyphStatistics, searchGlyphs } from "../utils/glyphInventory";
+import { downloadBlob } from "../utils/download";
+import { phrases } from "../data/phrases";
 import GlyphCard from "./GlyphCard.vue";
+import GlyphActionDialog from "./GlyphActionDialog.vue";
+const indexPending = ref(false);
 const homeUrl = import.meta.env.BASE_URL;
-const query = ref("");
-const notice = ref("");
-const copying = ref(false);
-const rescanning = ref(false);
+const query = ref(""),
+  page = ref(1),
+  pageSize = ref<30 | 40 | 50>(30),
+  items = ref<CloudGlyph[]>([]),
+  total = ref(0),
+  totalPages = ref(0),
+  totalGlyphs = ref(0),
+  totalCharacters = ref(0);
+const manifest = ref<GlyphIndexResponse | null>(null),
+  notice = ref(""),
+  error = ref(""),
+  loading = ref(false),
+  busy = ref(false),
+  manualFilename = ref("");
+const mode = ref<"preview" | "upload" | "delete" | null>(null),
+  selected = ref<CloudGlyph | null>(null),
+  actionError = ref("");
 const entries = computed(() =>
-  cloudEntries.value.map((g) => ({ ...g, url: glyphImageUrl(g) })),
+  items.value.map((g) => ({ ...g, url: glyphImageUrl(g) })),
 );
-const available = computed(() => [
-  ...new Set(cloudEntries.value.map((g) => g.character)),
-]);
-const filtered = computed(() => searchGlyphs(entries.value, query.value));
-const stats = computed(() => glyphStatistics(phrases, available.value));
+const stats = computed(() =>
+  glyphStatistics(phrases, manifest.value?.characters ?? []),
+);
 const filteredMissing = computed(() =>
   searchGlyphs(stats.value.missing, query.value),
 );
-const manualFilename = ref("");
-onMounted(() => {
-  void rescan();
-  document.title = "Glyph Manager · 開發者字庫管理";
-  document.documentElement.lang = "zh-Hant";
-});
-async function copyFilename(unicode: string) {
-  if (copying.value) return;
-  notice.value = "";
-  copying.value = true;
-  manualFilename.value = "";
+const lastPage = computed(() => Math.max(1, totalPages.value));
+let timer: ReturnType<typeof setTimeout> | undefined,
+  controller: AbortController | undefined,
+  revision = 0,
+  disposed = false;
+async function loadList() {
+  const current = ++revision;
+  controller?.abort();
+  controller = new AbortController();
+  loading.value = true;
+  error.value = "";
   try {
-    await navigator.clipboard.writeText(unicode);
-    notice.value = `已複製 ${unicode}（不含 .png）`;
-  } catch {
-    manualFilename.value = unicode;
-    notice.value = "無法自動複製，請選取下方檔名手動複製。";
+    const params = new URLSearchParams({
+      q: query.value,
+      page: String(page.value),
+      pageSize: String(pageSize.value),
+    });
+    const result = await adminJson<GlyphListResponse>(`api/glyphs?${params}`, {
+      signal: controller.signal,
+    });
+    if (disposed || current !== revision) return;
+    items.value = [...result.items];
+    total.value = result.total;
+    totalPages.value = result.totalPages;
+    totalGlyphs.value = result.totalGlyphs;
+    totalCharacters.value = result.totalCharacters;
+    if (page.value > Math.max(1, result.totalPages))
+      page.value = Math.max(1, result.totalPages);
+  } catch (e) {
+    if (
+      disposed ||
+      current !== revision ||
+      (e instanceof Error && e.name === "AbortError")
+    )
+      return;
+    items.value = [];
+    error.value = e instanceof Error ? e.message : "字庫讀取失敗，請重試。";
   } finally {
-    copying.value = false;
+    if (current === revision && !disposed) loading.value = false;
   }
 }
-async function rescan() {
-  if (rescanning.value) return;
-  rescanning.value = true;
-  notice.value = "正在讀取 R2 字庫…";
-  warnings.value = [];
+async function refresh() {
+  invalidateCloudManifest();
+  await Promise.all([
+    loadList(),
+    loadCloudManifest(true)
+      .then((value) => {
+        if (!disposed) manifest.value = value;
+      })
+      .catch((e) => {
+        if (!disposed)
+          error.value =
+            e instanceof Error ? e.message : "完整字庫索引讀取失敗。";
+      }),
+  ]);
+}
+watch([query, pageSize, page], ([q, size], [oldQ, oldSize]) => {
+  clearTimeout(timer);
+  if (size !== oldSize)
+    try {
+      localStorage.setItem("glyph-manager-page-size", String(size));
+    } catch {
+      /* Preference storage is optional. */
+    }
+  if (q !== oldQ || size !== oldSize) {
+    if (page.value !== 1) {
+      page.value = 1;
+      return;
+    }
+  }
+  timer = setTimeout(() => void loadList(), q !== oldQ ? 250 : 0);
+});
+onMounted(() => {
+  document.title = "Glyph Manager · 手寫字庫管理";
   try {
-    const manifest = await loadCloudManifest(true);
-    cloudEntries.value = manifest.entries.flatMap((entry) => entry.variants);
-    if (manifest.ignoredObjects)
-      warnings.value = [
-        `R2 有 ${manifest.ignoredObjects} 個不符合命名或大小規則的物件。`,
-      ];
-    notice.value = `已讀取 ${manifest.totalGlyphs} 張雲端字圖。`;
-  } catch (error) {
-    cloudEntries.value = [];
-    warnings.value = [
-      error instanceof Error ? error.message : "無法讀取雲端字庫，請重試。",
-    ];
-    notice.value = "R2 字庫讀取失敗。";
+    const saved = Number(localStorage.getItem("glyph-manager-page-size"));
+    if (saved === 30 || saved === 40 || saved === 50) pageSize.value = saved;
+  } catch {
+    /* Preference storage is optional. */
+  }
+  void refresh();
+});
+onUnmounted(() => {
+  disposed = true;
+  revision++;
+  clearTimeout(timer);
+  controller?.abort();
+});
+async function copyFilename(filename: string) {
+  manualFilename.value = "";
+  const value = filename.replace(/\.png$/, "");
+  try {
+    await navigator.clipboard.writeText(value);
+    notice.value = `已複製 ${value}（不含 .png）`;
+  } catch {
+    manualFilename.value = value;
+    notice.value = "請手動複製下方檔名。";
+  }
+}
+async function repairIndex() {
+  busy.value = true;
+  error.value = "";
+  try {
+    await adminJson("api/admin/reindex", { method: "POST", body: "{}" });
+    indexPending.value = false;
+    await refresh();
+    notice.value = "索引已重新同步。";
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "索引同步失敗。";
   } finally {
-    rescanning.value = false;
+    busy.value = false;
+  }
+}
+function actionFailure(e: unknown, fallback: string) {
+  if (e instanceof AdminApiError && e.code === "GLYPH_CHANGED_INDEX_PENDING") {
+    indexPending.value = true;
+    mode.value = null;
+    error.value = e.message;
+  } else actionError.value = e instanceof Error ? e.message : fallback;
+}
+function open(
+  action: "preview" | "upload" | "delete",
+  glyph: CloudGlyph | null = null,
+) {
+  selected.value = glyph;
+  mode.value = action;
+  actionError.value = "";
+}
+function close() {
+  if (!busy.value) {
+    mode.value = null;
+    selected.value = null;
+    actionError.value = "";
+  }
+}
+async function download(glyph: CloudGlyph) {
+  busy.value = true;
+  actionError.value = "";
+  try {
+    const response = await adminFetch(
+      `api/admin/download?key=${encodeURIComponent(glyph.key)}`,
+    );
+    downloadBlob(await response.blob(), glyph.filename);
+    notice.value = `已下載 ${glyph.filename}`;
+  } catch (e) {
+    actionError.value = e instanceof Error ? e.message : "下載失敗，請重試。";
+  } finally {
+    busy.value = false;
+  }
+}
+async function encoded(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1]!);
+    reader.onerror = () => reject(new Error("無法讀取檔案，請重新選擇。"));
+    reader.readAsDataURL(file);
+  });
+}
+async function save(file: File, filename: string, glyph: CloudGlyph | null) {
+  busy.value = true;
+  actionError.value = "";
+  try {
+    await adminJson("api/glyphs", {
+      method: "POST",
+      body: JSON.stringify({
+        filename,
+        key: glyph?.key ?? filename,
+        pngBase64: await encoded(file),
+        overwrite: !!glyph,
+        expectedEtag: glyph?.etag,
+      }),
+    });
+    notice.value = `已${glyph ? "替換" : "新增"} ${filename}`;
+    mode.value = null;
+    invalidateCloudManifest(true);
+    await refresh();
+  } catch (e) {
+    actionFailure(e, "上傳失敗，請重試。");
+  } finally {
+    busy.value = false;
+  }
+}
+async function remove(glyph: CloudGlyph) {
+  busy.value = true;
+  actionError.value = "";
+  try {
+    await adminJson(`api/glyphs/${encodeURIComponent(glyph.filename)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ key: glyph.key, expectedEtag: glyph.etag }),
+    });
+    notice.value = `已刪除 ${glyph.filename}`;
+    mode.value = null;
+    invalidateCloudManifest(true);
+    await refresh();
+  } catch (e) {
+    actionFailure(e, "刪除失敗，請重試。");
+  } finally {
+    busy.value = false;
   }
 }
 </script>
@@ -75,30 +249,29 @@ async function rescan() {
   <main class="glyph-manager">
     <header class="manager-heading">
       <div>
-        <p class="manager-eyebrow">DEVELOPMENT ONLY</p>
+        <p class="manager-eyebrow">ADMIN TOOLS</p>
         <h1>手寫字庫管理</h1>
-        <p>搜尋原創字圖，確認檔名與製作進度。</p>
+        <p>管理 R2 原創字圖與製作進度。</p>
       </div>
       <div class="manager-actions">
-        <a :href="`${homeUrl}upload-analyze`">Upload &amp; Analyze ↗</a
+        <a :href="`${homeUrl}upload-analyze`">PSD 分析 ↗</a
         ><a :href="homeUrl">回到作品頁</a
-        ><button :disabled="rescanning" @click="rescan">
-          {{ rescanning ? "載入中…" : "重新整理" }}
-        </button>
+        ><button :disabled="loading || busy" @click="refresh">重新整理</button
+        ><button :disabled="busy" @click="open('upload')">新增 PNG</button>
       </div>
     </header>
     <dl class="manager-stats">
       <div>
-        <dt>字庫總字數</dt>
-        <dd>{{ stats.total }}</dd>
+        <dt>不重複中文字</dt>
+        <dd>{{ totalCharacters }}</dd>
       </div>
       <div>
-        <dt>短句所需字數</dt>
-        <dd>{{ stats.required }}</dd>
+        <dt>圖片總數</dt>
+        <dd>{{ totalGlyphs }}</dd>
       </div>
       <div>
-        <dt>已完成所需字</dt>
-        <dd>{{ stats.completed }}</dd>
+        <dt>已完成短句所需字</dt>
+        <dd>{{ stats.completed }} / {{ stats.required }}</dd>
       </div>
       <div>
         <dt>尚缺字數</dt>
@@ -106,19 +279,10 @@ async function rescan() {
       </div>
     </dl>
     <p class="manager-help">
-      圖片與缺字統計來自 R2 完整字庫索引。此頁維持唯讀；雲端管理操作將於 Phase
-      3.3 開發。新增或替換後可重新整理，伺服器索引快取最多 60 秒。
+      搜尋涵蓋全部 R2 字庫，依 Unicode
+      升冪排列。只載入當頁圖片；新增、替換與刪除後會更新清單。每個 alt
+      版本都各自保留。
     </p>
-    <section
-      v-if="warnings.length"
-      class="manager-warnings"
-      aria-labelledby="warning-heading"
-    >
-      <h2 id="warning-heading">已忽略的檔案／掃描警告</h2>
-      <ul>
-        <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
-      </ul>
-    </section>
     <label class="search-label" for="glyph-search"
       >搜尋中文字、Unicode 或檔名</label
     ><input
@@ -126,10 +290,44 @@ async function rescan() {
       v-model="query"
       class="manager-search"
       type="search"
-      placeholder="例如：愛、611B、U+611B、611B.png"
-      autocomplete="off"
+      placeholder="例如：愛、611B、U+611B、611B_alt.png"
+      :disabled="busy"
     />
-    <p class="manager-notice" role="status" aria-live="polite">{{ notice }}</p>
+    <div class="pagination">
+      <label
+        >每頁
+        <select v-model.number="pageSize" :disabled="busy">
+          <option :value="30">30</option>
+          <option :value="40">40</option>
+          <option :value="50">50</option>
+        </select>
+        張</label
+      ><span
+        >共 {{ total }} 筆 · 第 {{ totalPages ? page : 0 }} /
+        {{ totalPages }} 頁</span
+      ><button :disabled="page === 1 || loading || busy" @click="page = 1">
+        首頁</button
+      ><button :disabled="page === 1 || loading || busy" @click="page--">
+        上一頁</button
+      ><button :disabled="page >= lastPage || loading || busy" @click="page++">
+        下一頁</button
+      ><button
+        :disabled="page >= lastPage || loading || busy"
+        @click="page = lastPage"
+      >
+        末頁
+      </button>
+    </div>
+    <button v-if="indexPending" :disabled="busy" @click="repairIndex">
+      重試索引同步（不重複修改字圖）
+    </button>
+    <p v-if="error" class="manager-error" role="alert">
+      {{ error }}
+      <button :disabled="loading || busy" @click="refresh">重試</button>
+    </p>
+    <p class="manager-notice" role="status" aria-live="polite">
+      {{ loading ? "正在載入字庫…" : notice }}
+    </p>
     <div v-if="manualFilename" class="manual-copy">
       <label for="manual-filename">手動複製檔名（不含 .png）</label
       ><input
@@ -139,68 +337,69 @@ async function rescan() {
         @focus="($event.target as HTMLInputElement).select()"
       />
     </div>
-    <section aria-labelledby="library-heading">
-      <h2 id="library-heading">
-        已有字圖 <span>（{{ filtered.length }}）</span>
-      </h2>
-      <div v-if="filtered.length" class="glyph-grid">
-        <GlyphCard v-for="entry in filtered" :key="entry.key" :entry="entry"
-          ><button
-            :disabled="copying"
-            :aria-label="`複製 ${entry.character} 的檔名 ${entry.unicode}`"
-            @click="copyFilename(entry.unicode)"
-          >
-            複製檔名
-          </button></GlyphCard
+    <section aria-labelledby="library-heading" :aria-busy="loading">
+      <h2 id="library-heading">已有字圖</h2>
+      <div v-if="entries.length" class="glyph-grid">
+        <GlyphCard
+          v-for="entry in entries"
+          :key="entry.key + (entry.etag ?? '')"
+          :entry="entry"
+          ><div class="card-actions">
+            <button :disabled="busy" @click="open('preview', entry)">
+              預覽／下載</button
+            ><button :disabled="busy" @click="open('upload', entry)">
+              替換</button
+            ><button :disabled="busy" @click="open('delete', entry)">
+              刪除</button
+            ><button :disabled="busy" @click="copyFilename(entry.filename)">
+              複製檔名
+            </button>
+          </div></GlyphCard
         >
       </div>
-      <p v-else class="manager-empty">
+      <p v-else-if="!loading && !error" class="manager-empty">
         {{
-          entries.length
+          totalGlyphs
             ? "找不到符合的字圖。"
-            : "R2 字庫目前沒有可顯示的字圖。"
+            : "R2 字庫目前沒有字圖，可點「新增 PNG」。"
         }}
       </p>
     </section>
     <section class="missing-section" aria-labelledby="missing-heading">
-      <h2 id="missing-heading">
-        待製作字圖 <span>（{{ filteredMissing.length }}）</span>
-      </h2>
-      <p v-if="!stats.missing.length" class="manager-empty">
-        精選短句的字圖已全部備齊。
-      </p>
-      <p v-else-if="!filteredMissing.length" class="manager-empty">
-        找不到符合的缺字。
-      </p>
-      <div v-else class="missing-table-wrap">
+      <h2 id="missing-heading">待製作字圖（{{ filteredMissing.length }}）</h2>
+      <div class="missing-table-wrap">
         <table>
           <thead>
             <tr>
-              <th scope="col">中文字</th>
-              <th scope="col">需要建立的檔名</th>
-              <th scope="col">操作</th>
+              <th>中文字</th>
+              <th>需要建立的檔名</th>
+              <th>操作</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="entry in filteredMissing" :key="entry.filename">
-              <td lang="zh-Hant">{{ entry.character }}</td>
+              <td>{{ entry.character }}</td>
               <td>
                 <code>{{ entry.filename }}</code>
               </td>
               <td>
-                <button
-                  :disabled="copying"
-                  :aria-label="`複製 ${entry.character} 的檔名 ${entry.unicode}`"
-                  @click="copyFilename(entry.unicode)"
-                >
-                  複製檔名
-                </button>
+                <button @click="copyFilename(entry.filename)">複製檔名</button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </section>
+    <GlyphActionDialog
+      :mode="mode"
+      :glyph="selected"
+      :busy="busy"
+      :error="actionError"
+      @close="close"
+      @save="save"
+      @remove="remove"
+      @download="download"
+    />
   </main>
 </template>
 <style scoped>
@@ -381,6 +580,50 @@ td:first-child {
   }
   .manager-search {
     font-size: 16px;
+  }
+}
+</style>
+<style scoped>
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 20px 0;
+  font-size: 13px;
+}
+.pagination select {
+  padding: 8px;
+  min-height: 44px;
+  border: 1px solid #b8c4ad;
+  border-radius: 5px;
+  background: white;
+  font: inherit;
+}
+.card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.card-actions button {
+  padding: 8px;
+  font-size: 12px;
+}
+.manager-error {
+  color: #9a332b;
+  line-height: 1.8;
+}
+.manager-heading {
+  align-items: flex-start;
+}
+.manager-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 1;
+}
+@media (max-width: 680px) {
+  .manager-actions {
+    justify-content: flex-start;
   }
 }
 </style>

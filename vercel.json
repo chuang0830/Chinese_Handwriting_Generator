@@ -4,5 +4,15 @@
     "api/**/*.ts": {
       "maxDuration": 30
     }
-  }
+  },
+  "rewrites": [
+    {
+      "source": "/glyphs",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/upload-analyze",
+      "destination": "/index.html"
+    }
+  ]
 }

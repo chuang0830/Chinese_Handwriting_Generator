@@ -92,7 +92,7 @@ describe("search and completion", () => {
   });
 });
 
-it("excludes the manager page, styles and dynamic import from real production output", () => {
+it("ships authenticated tools but excludes server secrets and local glyph assets", () => {
   const outDir = directory();
   const result = spawnSync(
     process.execPath,
@@ -104,6 +104,8 @@ it("excludes the manager page, styles and dynamic import from real production ou
         NODE_ENV: "production",
         R2_ACCESS_KEY_ID: "R2_PRIVATE_ACCESS_BUILD_SENTINEL",
         R2_SECRET_ACCESS_KEY: "R2_PRIVATE_SECRET_BUILD_SENTINEL",
+        ADMIN_PASSWORD_HASH: "ADMIN_HASH_BUILD_SENTINEL",
+        ADMIN_SESSION_SECRET: "ADMIN_SECRET_BUILD_SENTINEL",
       },
     },
   );
@@ -114,27 +116,24 @@ it("excludes the manager page, styles and dynamic import from real production ou
     .map((file) => readFileSync(join(outDir, "assets", file), "utf8"))
     .join("\n");
   expect(contents.includes("glyph-manager:rescan")).toBe(false);
-  expect(contents.includes("字庫管理")).toBe(false);
+  expect(contents).toContain("字庫管理");
   for (const marker of [
-    "upload-analyze",
-    "Upload & Analyze",
-    "handwriting_selected.zip",
-    "ag-psd",
-    "jszip",
     "@aws-sdk",
+    "ADMIN_HASH_BUILD_SENTINEL",
+    "ADMIN_SECRET_BUILD_SENTINEL",
+    "ADMIN_PASSWORD_HASH",
+    "ADMIN_SESSION_SECRET",
+    "pngjs",
     "R2_ACCESS_KEY_ID",
     "R2_SECRET_ACCESS_KEY",
     "R2_PRIVATE_ACCESS_BUILD_SENTINEL",
     "R2_PRIVATE_SECRET_BUILD_SENTINEL",
   ])
     expect(contents).not.toContain(marker);
-  expect(assets.some((file) => /UploadAnalyze|psd\.worker/.test(file))).toBe(
-    false,
-  );
-  expect(contents.includes(".glyph-manager")).toBe(false);
-  expect(assets.some((file) => /GlyphManager|GlyphCard/.test(file))).toBe(
-    false,
-  );
+  expect(assets.some((file) => /UploadAnalyze/.test(file))).toBe(true);
+  expect(assets.some((file) => /AdminTools/.test(file))).toBe(true);
+  expect(contents.includes(".glyph-manager")).toBe(true);
+  expect(assets.some((file) => /GlyphManager/.test(file))).toBe(true);
 }, 20000);
 
 it.each(["GlyphManager", "GlyphCard"])(

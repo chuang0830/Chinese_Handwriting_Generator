@@ -11,10 +11,13 @@ export async function downloadCanvas(canvas: HTMLCanvasElement, id: string) {
       "image/png",
     );
   });
+  downloadBlob(blob, downloadFilename(id));
+}
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = downloadFilename(id);
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
