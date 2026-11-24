@@ -14,16 +14,18 @@ import {
 import { adminJson, AdminApiError } from "../../services/adminSession";
 import {
   cloudTargets,
+  cloudUploadCandidates,
   suggestCloudNames,
   type CloudDraft,
 } from "./cloudNaming";
-import { exportCandidates } from "./zipExporter";
 const props = defineProps<{
   layers: readonly AnalyzedLayer[];
   disabled: boolean;
   getPng: (id: number) => Promise<Blob>;
 }>();
-const emit = defineEmits<{ busy: [value: boolean] }>();
+const emit = defineEmits<{
+  busy: [value: boolean];
+}>();
 const glyphs = ref<readonly CloudGlyph[]>([]),
   drafts = ref<Record<number, CloudDraft>>({}),
   results = ref<Record<number, GlyphBatchResult>>({});
@@ -42,7 +44,7 @@ const controller = new AbortController();
 const targets = computed(() =>
   cloudTargets(props.layers, glyphs.value, drafts.value),
 );
-const ready = computed(() => props.layers.filter((l) => l.ready));
+const ready = computed(() => cloudUploadCandidates(props.layers));
 const pages = computed(() => Math.max(1, Math.ceil(ready.value.length / 24)));
 const displayed = computed(() =>
   ready.value.slice((page.value - 1) * 24, page.value * 24),
@@ -115,7 +117,7 @@ async function base64(blob: Blob) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
   return btoa(binary);
 }
-async function run(mode: "selected" | "all" | "retry") {
+async function run(mode: "all" | "retry") {
   error.value = "";
   message.value = "";
   if (!loaded.value || locked.value) return;
@@ -124,7 +126,7 @@ async function run(mode: "selected" | "all" | "retry") {
     candidates =
       mode === "retry"
         ? ready.value.filter((l) => results.value[l.id]?.status === "failed")
-        : exportCandidates([...props.layers], mode);
+        : ready.value;
     if (!candidates.length) throw new Error("沒有可上傳的圖層。");
     for (const layer of candidates) {
       const t = target(layer.id);
@@ -144,11 +146,7 @@ async function run(mode: "selected" | "all" | "retry") {
   completed.value = 0;
   total.value = plan.length;
   skipped.value =
-    mode === "retry"
-      ? skipped.value
-      : (mode === "all"
-          ? props.layers.length
-          : props.layers.filter((l) => l.selected).length) - plan.length;
+    mode === "retry" ? skipped.value : props.layers.length - plan.length;
   uploading.value = true;
   emit("busy", true);
   let changed = false;
@@ -240,7 +238,7 @@ onUnmounted(() => {
     <h2>上傳雲端字庫</h2>
     <p class="muted">
       先比對
-      R2，再確認檔名。上傳會保留原始畫布、位置與透明背景，不影響下方下載檔名。
+      R2，再確認檔名。只上傳未排除的有效圖層；未命名、空白或錯誤圖層直接略過，不會阻擋其他字。上傳保留原始畫布與透明背景。
     </p>
     <div class="export-actions">
       <button :disabled="locked" @click="refresh">
@@ -248,15 +246,9 @@ onUnmounted(() => {
       </button>
       <button
         :disabled="locked || !loaded || !ready.length"
-        @click="run('selected')"
-      >
-        Upload Selected
-      </button>
-      <button
-        :disabled="locked || !loaded || !ready.length"
         @click="run('all')"
       >
-        Upload All
+        上傳未排除圖層（{{ ready.length }}）
       </button>
       <button :disabled="locked || !loaded || !failed" @click="run('retry')">
         重試失敗項目（{{ failed }}）
@@ -269,11 +261,19 @@ onUnmounted(() => {
     <p v-if="message" role="status">{{ message }}</p>
     <div v-if="total" role="status" aria-live="polite">
       <progress :value="completed" :max="total" /> 已處理 {{ completed }} /
-      {{ total }} · 成功 {{ success }} · 失敗 {{ failed }} · 略過 {{ skipped }}
+      {{ total }} · 成功 {{ success }} · 失敗 {{ failed }}
     </div>
     <div class="cloud-rows">
-      <article v-for="layer in displayed" :key="layer.id" class="cloud-row">
+      <article
+        v-for="layer in displayed"
+        :key="layer.id"
+        class="cloud-row"
+        :class="{ duplicate: target(layer.id).duplicate }"
+      >
         <strong>#{{ layer.order }} · {{ layer.character }}</strong>
+        <p v-if="target(layer.id).duplicate" class="error">
+          重複字：雲端已有此字或同批有相同中文字，請確認版本與檔名。
+        </p>
         <label
           >雲端 PNG 檔名<input
             :value="drafts[layer.id]?.filename"
@@ -335,6 +335,10 @@ onUnmounted(() => {
   border-radius: 6px;
   padding: 14px;
   overflow-wrap: anywhere;
+}
+.cloud-row.duplicate {
+  border-color: #b83b35;
+  box-shadow: inset 0 0 0 1px #b83b35;
 }
 .cloud-row label {
   display: block;

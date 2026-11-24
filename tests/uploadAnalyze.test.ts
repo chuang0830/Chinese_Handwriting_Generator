@@ -227,7 +227,13 @@ describe("PNG and ZIP exports", () => {
   });
   it("blocks unconfirmed all/selected exports until fixed or excluded", () => {
     const rows = analyzeLayers([row(0, "Layer 1"), row(1)]);
-    expect(() => exportCandidates(rows, "all")).toThrow("修正");
+    expect(() => exportCandidates(rows, "all")).toThrow("Layer 1");
+    expect(
+      exportCandidates(
+        analyzeLayers([row(0, "Layer 1", { excluded: true }), row(1)]),
+        "all",
+      ),
+    ).toHaveLength(1);
     expect(() => exportCandidates(rows, "selected")).toThrow("修正");
     expect(() =>
       exportCandidates(

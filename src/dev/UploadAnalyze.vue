@@ -42,12 +42,6 @@ const stats = computed(() => ({
   skipped: analyzed.value.filter((l) => l.status === "Skipped").length,
   errors: analyzed.value.filter((l) => l.status === "Error").length,
 }));
-const selectedCount = computed(
-  () =>
-    analyzed.value.filter(
-      (l) => l.selected && !l.excluded && !l.skipped && !l.error,
-    ).length,
-);
 let worker: Worker | undefined,
   timer: ReturnType<typeof setTimeout> | undefined,
   requestId = 0;
@@ -170,10 +164,6 @@ function update(id: number, values: Partial<ImportLayer>) {
   const layer = layers.value.find((item) => item.id === id);
   if (layer) Object.assign(layer, values);
 }
-function selectAll(value: boolean) {
-  for (const layer of analyzed.value)
-    update(layer.id, { selected: value && layer.ready });
-}
 async function single(layer: AnalyzedLayer) {
   exporting.value = true;
   downloading.value = layer.id;
@@ -188,18 +178,15 @@ async function single(layer: AnalyzedLayer) {
     downloading.value = undefined;
   }
 }
-async function exportZip(mode: "all" | "selected") {
+async function exportZip() {
   error.value = "";
   notice.value = "";
   try {
-    const candidates = exportCandidates(analyzed.value, mode);
+    const candidates = exportCandidates(analyzed.value, "all");
     exporting.value = true;
     notice.value = "正在產生 PNG 與 ZIP…";
     const result = await createZip(candidates, getPng);
-    downloadBlob(
-      result.blob,
-      mode === "all" ? "handwriting_glyphs.zip" : "handwriting_selected.zip",
-    );
+    downloadBlob(result.blob, "handwriting_glyphs.zip");
     notice.value = result.failures.size
       ? `已匯出 ${candidates.length - result.failures.size} 張；${result.failures.size} 張失敗，請查看 glyph_mapping.csv 的錯誤並重新下載。`
       : `已匯出 ${candidates.length} 張 PNG 與對照表。`;
@@ -288,31 +275,14 @@ onUnmounted(() => {
     </section>
     <section class="export-actions" aria-label="Export Actions">
       <button
-        :disabled="processing || exporting || cloudUploading || !layers.length"
-        @click="selectAll(true)"
-      >
-        Select All</button
-      ><button
-        :disabled="processing || exporting || cloudUploading || !layers.length"
-        @click="selectAll(false)"
-      >
-        Deselect All</button
-      ><button
-        :disabled="processing || exporting || cloudUploading || !selectedCount"
-        @click="exportZip('selected')"
-      >
-        Export Selected ({{ selectedCount }})</button
-      ><button
         :disabled="processing || exporting || cloudUploading || !stats.ready"
-        @click="exportZip('all')"
+        @click="exportZip"
       >
-        {{ exporting ? "產生下載中…" : "Export All" }}
+        {{ exporting ? "產生下載中…" : "下載未排除圖層 ZIP" }}
       </button>
     </section>
     <p v-if="layers.length" class="muted">
-      勾選只影響 Export Selected。Export All
-      包含有效隱藏圖層；待確認圖層請修正或勾選「排除」。重複字會保留為 _alt
-      版本。
+      勾選「排除」可略過圖層，取消勾選即可恢復。上傳包含所有未排除的有效圖層（含隱藏圖層）；待確認圖層直接略過，不影響其他字上傳。
     </p>
     <CloudUploadPanel
       v-if="dimensions && !processing"
@@ -333,8 +303,7 @@ onUnmounted(() => {
         :disabled="processing || exporting || cloudUploading"
         :downloading="downloading === layer.id"
         @character="update(layer.id, { character: $event })"
-        @selected="update(layer.id, { selected: $event })"
-        @excluded="update(layer.id, { excluded: $event, selected: false })"
+        @excluded="update(layer.id, { excluded: $event })"
         @download="single(layer)"
       />
     </section>

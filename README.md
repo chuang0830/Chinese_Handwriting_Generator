@@ -13,7 +13,7 @@ yarn dev
 
 依終端機顯示的網址（通常 `http://localhost:3000`）操作。Vercel CLI 需先登入並連結現有專案，六個 R2 變數需涵蓋 Development。設定更新後可執行 `yarn vercel pull --environment=development`，再重啟。此操作不部署網站。
 
-`yarn dev` 啟動 Vercel 開發環境（前端及 API）；`yarn dev:vite` 僅啟動 Vite，適合單純調整樣式。`vercel.json` 明確指定內部使用 Vite，避免重複呼叫 `vercel dev`。
+`yarn dev` 啟動 Vercel 開發環境（前端及 API）；`yarn dev:vite` 僅啟動 Vite，適合單純調整樣式。`yarn dev` 透過 `scripts/dev.mjs` 啟動 Vercel，避免 CLI 將直接別名誤判為遞迴；`vercel.json` 明確指定內部使用 Vite。
 
 ## R2 字庫與 Generator
 
@@ -163,3 +163,9 @@ PNG 限 2 MB、單邊最多 4096 px、總像素最多 400 萬；伺服器驗證 
 新增受管理員 session、Origin 及 CSRF 保護的 POST `/api/glyphs/batch`。JSON `{ items: [{ id, character, filename, key, overwrite, expectedEtag?, pngBase64 }] }`，回應逐項 `results`（success／failed、code、message）。每請求限 1–2 項、JSON 最多 3 MB，並沿用單張 PNG 的 2 MB／4096 px／400 萬像素限制。前端依序逐張產生 PNG 並呼叫此端點，不一次保留所有完整 PNG。API 可回傳部分成功；若先前項目處理較久，後續項目會回報尚未上傳、需重試。
 
 沒有新套件或新環境變數。不新增本地字庫、資料庫、翻譯或自動部署。使用者已完成上傳操作並確認本階段驗收；真實斷線重試尚未人工驗證，相關錯誤流程由自動測試覆蓋。自動測試使用產生的透明測試 PNG 與記憶體儲存替身，並未操作真實 R2 字庫。
+
+### 圖層排除操作
+
+圖層卡片僅保留「排除」勾選框，取消勾選即可恢復。雲端上傳及 ZIP 下載處理所有未排除的有效圖層，不再提供獨立的選取狀態。雲端已存在相同中文字或同批重複字，雲端卡片以紅框與文字提醒；合法的新 alt 版本仍可新增，同檔名覆蓋仍須明確確認。
+
+雲端上傳範圍更新：未命名或待確認的圖層直接略過，不再阻擋其他有效字圖；是否上傳以各圖層的有效命名及「排除」狀態決定。ZIP 下載仍保留原有待確認檢查。

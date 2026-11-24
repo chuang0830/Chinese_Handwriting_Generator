@@ -7,7 +7,6 @@ defineProps<{
 }>();
 const emit = defineEmits<{
   character: [value: string];
-  selected: [value: boolean];
   excluded: [value: boolean];
   download: [];
 }>();
@@ -34,7 +33,9 @@ const emit = defineEmits<{
           aria-label="確認中文字"
           @input="emit('character', ($event.target as HTMLInputElement).value)"
       /></label>
-      <p class="filename">{{ layer.filename || "請確認名稱" }}</p>
+      <p class="filename">
+        {{ layer.excluded ? "\u00A0" : layer.filename || "請確認名稱" }}
+      </p>
       <p class="badges">
         <span>{{ layer.status }}</span><span v-if="layer.duplicate"
           >Duplicate</span
@@ -48,17 +49,6 @@ const emit = defineEmits<{
       <p v-if="layer.skipped" class="muted">{{ layer.skipped }}</p>
       <div class="checks">
         <label
-          ><input
-            type="checkbox"
-            :checked="layer.selected"
-            :disabled="
-              disabled || layer.excluded || !!layer.skipped || !!layer.error
-            "
-            @change="
-              emit('selected', ($event.target as HTMLInputElement).checked)
-            "
-          />選取</label
-        ><label
           ><input
             type="checkbox"
             :checked="layer.excluded"
@@ -110,6 +100,7 @@ const emit = defineEmits<{
 .filename {
   font-family: monospace;
   overflow-wrap: anywhere;
+  margin-top: 6px;
 }
 .card-body > label {
   display: grid;
@@ -125,6 +116,7 @@ const emit = defineEmits<{
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
+  margin: 6px 0;
 }
 .badges span {
   background: #eef1e8;

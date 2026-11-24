@@ -12,6 +12,7 @@ export interface CloudTarget {
   existing?: CloudGlyph;
   error?: string;
   overwrite: boolean;
+  duplicate: boolean;
 }
 export function suggestCloudNames(
   layers: readonly AnalyzedLayer[],
@@ -80,8 +81,23 @@ export function cloudTargets(
       filename: draft.filename,
       key: existing?.key ?? draft.filename,
       existing,
+      duplicate:
+        glyphs.some((g) => g.character === layer.character.trim()) ||
+        layers.filter(
+          (l) => l.ready && l.character.trim() === layer.character.trim(),
+        ).length > 1 ||
+        (counts.get(draft.filename) ?? 0) > 1,
       error,
       overwrite: !!existing && draft.overwrite,
     };
   });
+}
+
+/** Cloud uploads are independent: unconfirmed layers do not block valid layers. */
+export function cloudUploadCandidates(
+  layers: readonly AnalyzedLayer[],
+): AnalyzedLayer[] {
+  return layers.filter(
+    (layer) => layer.ready && !layer.excluded && !layer.skipped && !layer.error,
+  );
 }

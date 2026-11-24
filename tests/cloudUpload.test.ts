@@ -10,6 +10,7 @@ import type { ApiRequest } from "../server/admin/request";
 import { CloudStorageError } from "../server/errors";
 import {
   cloudTargets,
+  cloudUploadCandidates,
   suggestCloudNames,
 } from "../src/dev/upload-analyze/cloudNaming";
 import { analyzeLayers } from "../src/dev/upload-analyze/unicodeNaming";
@@ -86,6 +87,42 @@ function setup(authorize = vi.fn()) {
   return { writer, call, authorize };
 }
 describe("cloud upload naming", () => {
+  it("uploads valid layers without blocking on unconfirmed or excluded layers", () => {
+    const layers = analyzeLayers([
+      layer(1, "圖層1"),
+      layer(2),
+      layer(3, "你", { excluded: true }),
+      layer(4, "真", { error: "解碼失敗" }),
+    ]);
+    expect(cloudUploadCandidates(layers).map((l) => l.id)).toEqual([2]);
+  });
+  it("flags a cloud character as duplicate even when a free alt is suggested", () => {
+    const layers = analyzeLayers([layer(1)]),
+      cloud = [glyph("611B.png")];
+    const drafts = suggestCloudNames(layers, cloud);
+    expect(cloudTargets(layers, cloud, drafts)[0]).toMatchObject({
+      filename: "611B_alt.png",
+      duplicate: true,
+      error: undefined,
+    });
+  });
+  it("excluding and restoring a layer removes and restores batch conflicts", () => {
+    const drafts = {
+      1: { filename: "611B.png", overwrite: false },
+      2: { filename: "611B.png", overwrite: false },
+    };
+    const active = analyzeLayers([layer(1), layer(2)]);
+    expect(cloudTargets(active, [], drafts)[0]?.error).toBeTruthy();
+    const excluded = analyzeLayers([
+      layer(1),
+      layer(2, "愛", { excluded: true }),
+    ]);
+    expect(cloudTargets(excluded, [], drafts)[0]).toMatchObject({
+      duplicate: false,
+      error: undefined,
+    });
+    expect(cloudTargets(active, [], drafts)[0]?.duplicate).toBe(true);
+  });
   it("reserves cloud and same-PSD names, filling the next free alt", () => {
     const layers = analyzeLayers([layer(1), layer(2)]);
     expect(

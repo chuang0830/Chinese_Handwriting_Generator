@@ -11,8 +11,16 @@ export function exportCandidates(
       !layer.error &&
       (mode === "all" || layer.selected),
   );
-  if (candidates.some((layer) => !layer.ready))
-    throw new Error("請先修正待確認圖層的中文字，或明確排除該圖層。");
+  const review = candidates.filter((layer) => !layer.ready);
+  if (review.length) {
+    const names = review
+      .slice(0, 5)
+      .map((layer) => `#${layer.order}「${layer.originalName || "未命名"}」`)
+      .join("、");
+    throw new Error(
+      `請先修正待確認圖層的中文字，或明確排除該圖層：${names}${review.length > 5 ? `，另有 ${review.length - 5} 個` : ""}。`,
+    );
+  }
   if (!candidates.length) throw new Error("沒有可匯出的圖層。");
   return candidates;
 }
