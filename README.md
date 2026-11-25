@@ -173,3 +173,75 @@ PNG 限 2 MB、單邊最多 4096 px、總像素最多 400 萬；伺服器驗證 
 ## Phase 3.5 檢查
 
 程式檢查、修正與自動測試已完成；平台設定及新版本部署驗收待確認。完整結果、限制與操作設定見 [PHASE_3_5_REVIEW.md](./PHASE_3_5_REVIEW.md)。本次未 commit、push 或部署，不進入 Phase 4。
+
+## Phase 4.1：翻譯 API
+
+採 Azure Translator 標準文字翻譯 REST API 3.0，沿用 Vercel Functions，未新增套件。此階段只建立 API，不改 Generator UI、不記錄字元需求、不修改字庫。
+
+### 設定
+
+1. 在 Azure Portal 建立 **Translator 單一服務**資源，明確選擇 **F0** 免費方案。建議 Global 資源；若區域性資源可使用 F0，也可選擇並填寫區域。建立資源及接受 Azure 條款由使用者操作，不會自動建立付費資源或升級。
+2. 在資源的 **Keys and Endpoint** 取得金鑰；不要貼在聊天或提交至 Git。
+3. 在 `.env.local` 及 Vercel 的 Development／Production 分別加入 `AZURE_TRANSLATOR_KEY`。區域性或 multi-service 資源另填 `AZURE_TRANSLATOR_REGION`，例如 `eastasia`；單一服務 Global 資源留空。
+4. `TRANSLATOR_ALLOWED_ORIGIN` 預設沿用現有 `ADMIN_ALLOWED_ORIGIN`，因此已有本機／正式網址設定時不必新增。若另設：Development 為 `http://localhost:3000`，Production 為正式 HTTPS origin，均不含結尾斜線。
+5. 不使用 `VITE_` 前綴。Vercel 填值不加外層引號。本機 Functions 也需要 Vercel Development 設定；存妥遠端值後執行 `yarn vercel pull --environment=development`，重新啟動 `yarn dev`。
+
+固定使用全球標準端點 `api.cognitive.microsofttranslator.com`，不接受用戶指定 endpoint、來源或目標語言。自訂網域、私人端點或虛擬網路專用 Azure 資源不在本次支援範圍。
+
+### 驗收 API
+
+啟動後，在另一個終端機執行（不需要在指令填金鑰）：
+
+```bash
+curl -i http://localhost:3000/api/translate   -H 'Content-Type: application/json'   -H 'Origin: http://localhost:3000'   --data '{"text":"I love you"}'
+```
+
+成功回應結構：
+
+```json
+{
+  "translatedText": "我愛你",
+  "targetLanguage": "zh-Hant",
+  "characterCount": 3,
+  "exceedsArtworkLimit": false,
+  "warning": null,
+  "detectedLanguage": { "language": "en", "score": 1 }
+}
+```
+
+這是結構示例，實際翻譯文字及語言信心分數由 Azure 決定。API 僅接受 POST JSON `{text}`，輸入最多 100 Unicode 字元、body 最多 8 KB；回應 no-store。不能指定翻譯目的地或其他上游參數。不需要管理員登入，但限制精確 Origin；Origin 可被非瀏覽器客戶端偽造，不能視為身分驗證。
+
+金鑰留在伺服器，文字只傳至 Azure 處理，不存入資料庫／R2、不記錄文字或金鑰。沒有預設自動重試，避免逾時重送產生額外計量。10 秒逾時、供應商回應最多 64 KB，只回傳通過型別與繁體中文目標驗證的欄位。額度耗盡、權限失敗、來源不符、輸入錯誤、上游限流、暫時故障及連線逾時有各自的錯誤代碼；不回傳原始 Azure 訊息。
+
+### 額度與防護限制
+
+Azure 官方定價目前列 F0 每月 200 萬字元免費；必須自行確認資源實際選的是 F0，其他方案的費用不能由本網站保證。程式無法從 API Key 驗證訂閱方案，也沒有跨所有 instance 的每月字數計量。
+
+程式內每個 Function instance：同一 IP 每分鐘最多 10 次、全部來源最多 60 次及 6,000 字元、同時最多 2 個翻譯。超過回 429／Retry-After: 60；這不是分散式全域計費上限，攻擊者也可能偽造或更換來源。對外啟用前另在 Vercel Firewall 評估 `/api/translate` 的 POST 全域 IP 限流；Hobby 若已有登入限流，先確認方案規則數限制，不要直接移除既有登入保護。正式環境若尚未完成平台限制，可先不設定 Production 翻譯金鑰，讓翻譯回 503 而其他功能正常。
+
+官方參考：
+
+- https://azure.microsoft.com/en-us/pricing/details/translator/
+- https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/v3/translate
+- https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/status-response-codes
+
+新增檔案：`api/translate.ts`、`server/translation/translator.ts`、`server/translation/http.ts`、`shared/translation.ts`、`tests/translation.test.ts`。修改 `.env.example`、正式建置憑證隔離測試與規格文件。尚待使用者設定 Azure 並驗收真實結果；替身測試不代表已驗證機器翻譯品質。Phase 4.2 的輸入、結果編輯與手寫產生介面留待本階段驗收後另行確認。
+
+翻譯長度：輸入最多 100 個 Unicode 字元（含空格與標點）。手寫作品的最終中文以 20 個中文字為上限（補充平面中文字算一字，空白與標點不計）。API 保留完整譯文，超過時回傳 `exceedsArtworkLimit: true` 與 `warning`，讓 Phase 4.2 介面提示縮短或修改，不截斷或丟棄翻譯結果；最終手動修改後的長度限制須在 4.2 再驗證。
+
+## Phase 4.2：自訂文字與翻譯介面
+
+首頁「Find your words」保留 Curated phrases，新增 Your own words：
+
+1. 輸入最多 100 個 Unicode 字元，按 Translate & Preview；翻譯成功直接套用畫布，無須確認中文。
+2. 顯示機器翻譯標示及完整譯文。Edit Chinese (optional) 預設摺疊，需要時展開修改並按 Update preview。
+3. 超過 20 個中文字時保留完整翻譯，提示縮短原文或選用中文編輯，不截斷、不建立不合法作品。新翻譯開始會清空上一份自訂畫布，避免誤下載舊內容。
+4. 缺字沿用既有提示及下載限制，不以其他字型補字。自訂作品沿用原有排版及 PNG 匯出。
+
+翻譯期間修改來源、中文或離開自訂模式會取消／忽略舊請求，避免慢回應覆蓋編輯。錯誤保留草稿並允許重試；不自動重試 Azure。API 服務未設定時，精選短句仍可使用。
+
+新增 `src/components/CustomTextEditor.vue`、`src/composables/useCustomText.ts`、`src/services/translation.ts`、`tests/customText.test.ts`；修改 `src/App.vue`、`src/components/HandwritingPreview.vue` 與規格文件。未新增套件或環境變數。
+
+本機瀏覽器實測：`I miss you` → Azure 回傳「我想你了」；顯示缺少「了」，確認後停用下載；修改為「我想你」後確認，可生成並下載 `chinese-handwriting-custom-phrase.png`。這是一筆真實流程驗證，不代表所有語言與翻譯品質已驗收。Prettier、TypeScript、ESLint、394 個測試及正式建置全部通過；實際下載 PNG 為 960 × 720 px 且含透明像素。實體手機／iPad、完整多語言品質及正式部署驗收留待 Phase 4.3 與使用者確認。本階段未 commit、push 或部署。
+
+文字來源切換時，各自顯示所選精選短句或已確認自訂文字；尚未確認任何自訂內容時，畫布及文字說明清空，顯示開始提示並停用下載，不以精選短句補位。空文字不建立 Canvas，晚到的舊繪圖結果也不能恢復舊作品。

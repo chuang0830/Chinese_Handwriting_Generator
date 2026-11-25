@@ -5,6 +5,8 @@ import type { Phrase } from "../types/phrase";
 const props = defineProps<{
   result: RenderResult | null;
   phrase: Phrase;
+  custom?: boolean;
+  edited?: boolean;
   loading: boolean;
   error: string;
   missing: string[];
@@ -52,7 +54,11 @@ watch(
             : undefined
         "
       ></div>
-      <div v-if="loading" class="empty-state" role="status">
+      <div v-if="!phrase.chinese.trim()" class="empty-state" role="status">
+        <h3>Your words, your canvas.</h3>
+        <p>Translate a phrase to preview your Chinese handwriting.</p>
+      </div>
+      <div v-else-if="loading" class="empty-state" role="status">
         <span class="spinner" aria-hidden="true"></span>
         <h3>Preparing your artwork</h3>
         <p>Gathering each handwritten character…</p>
@@ -78,16 +84,27 @@ watch(
         <button class="retry" @click="$emit('retry')">Try again</button>
       </div>
     </div>
-    <div class="caption">
+    <div v-if="phrase.chinese.trim()" class="caption">
       <p lang="zh-Hant">{{ phrase.chinese }}</p>
       <h3>{{ phrase.english }}</h3>
-      <span>Traditional Chinese · Curated with care</span>
+      <span
+        >Traditional Chinese ·
+        {{
+          custom
+            ? edited
+              ? "Chinese edited by you"
+              : "Machine translated"
+            : "Curated with care"
+        }}</span
+      >
     </div>
     <div class="preview-bottom">
       <span>{{
         result
           ? `${result.width} × ${result.height} px`
-          : "Awaiting original PNG assets"
+          : !phrase.chinese.trim()
+            ? "Ready for your words"
+            : "Awaiting original PNG assets"
       }}</span><span>PNG · 2× resolution</span>
     </div>
   </section>

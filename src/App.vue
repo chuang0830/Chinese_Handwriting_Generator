@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, reactive, ref } from "vue";
 import GlyphVariantSelector from "./components/GlyphVariantSelector.vue";
+import CustomTextEditor from "./components/CustomTextEditor.vue";
+import type { Phrase } from "./types/phrase";
 import CategorySelector from "./components/CategorySelector.vue";
 import PhraseSelector from "./components/PhraseSelector.vue";
 import StyleControls from "./components/StyleControls.vue";
@@ -16,10 +18,36 @@ const DeveloperEntry = defineAsyncComponent(
 const category = ref<PhraseCategory>("love");
 const phraseId = ref("love-001");
 const options = computed(() => filterPhrases(category.value));
-const selected = computed(
+const curated = computed(
   () => phrases.find((p) => p.id === phraseId.value) ?? phrases[0]!,
 );
+const wordMode = ref<"curated" | "custom">("curated");
+const customEdited = ref(false);
+const customPhrase = ref<Phrase | null>(null);
+const isCustom = computed(() => wordMode.value === "custom");
+const emptyCustom: Phrase = {
+  id: "custom-phrase",
+  category: "life",
+  chinese: "",
+  english: "",
+};
+const selected = computed(() =>
+  isCustom.value ? (customPhrase.value ?? emptyCustom) : curated.value,
+);
 const text = computed(() => selected.value.chinese);
+function applyCustom(value: {
+  chinese: string;
+  original: string;
+  edited: boolean;
+}) {
+  customEdited.value = value.edited;
+  customPhrase.value = {
+    id: "custom-phrase",
+    category: "life",
+    chinese: value.chinese,
+    english: value.original || "Your own words",
+  };
+}
 const settings = reactive({ ...defaultSettings });
 const { result, loading, error, missing, retry, entries, selections } =
   useHandwritingRenderer(text, settings);
@@ -43,7 +71,7 @@ function selectCategory(value: PhraseCategory) {
       <h1>A little meaning.<br />A little <em>handwritten.</em></h1>
       <p class="intro-copy">
         Turn meaningful words into beautiful Chinese handwriting.<br />Choose a
-        phrase, find your style, and make something personal.
+        phrase or translate your own words, then make something personal.
       </p>
     </div>
     <div class="studio">
@@ -53,12 +81,42 @@ function selectCategory(value: PhraseCategory) {
             <h2 id="phrase-title">
               <span class="step">01</span> Find your words
             </h2>
-            <span class="count">20 curated phrases</span>
+            <span class="count">{{
+              wordMode === "curated"
+                ? "20 curated phrases"
+                : "Up to 20 Chinese characters"
+            }}</span>
           </div>
-          <CategorySelector
-            :model-value="category"
-            @update:model-value="selectCategory"
-          /><PhraseSelector v-model="phraseId" :phrases="options" />
+          <div class="word-mode" role="group" aria-label="Choose a text source">
+            <button
+              type="button"
+              :aria-pressed="wordMode === 'curated'"
+              @click="wordMode = 'curated'"
+            >
+              Curated phrases
+            </button>
+            <button
+              type="button"
+              :aria-pressed="wordMode === 'custom'"
+              @click="wordMode = 'custom'"
+            >
+              Your own words
+            </button>
+          </div>
+          <div v-show="wordMode === 'curated'">
+            <CategorySelector
+              :model-value="category"
+              @update:model-value="selectCategory"
+            /><PhraseSelector v-model="phraseId" :phrases="options" />
+          </div>
+          <CustomTextEditor
+            v-show="wordMode === 'custom'"
+            :active="wordMode === 'custom'"
+            :entries="entries"
+            :library-ready="entries.length > 0 || (!loading && !error)"
+            @apply="applyCustom"
+            @clear="customPhrase = null"
+          />
         </section>
         <StyleControls
           :settings="settings"
@@ -83,6 +141,8 @@ function selectCategory(value: PhraseCategory) {
         <HandwritingPreview
           :result="result"
           :phrase="selected"
+          :custom="isCustom"
+          :edited="customEdited"
           :loading="loading"
           :error="error"
           :missing="missing"
@@ -106,6 +166,26 @@ function selectCategory(value: PhraseCategory) {
 </template>
 
 <style scoped>
+.word-mode {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0;
+}
+.word-mode button {
+  flex: 1;
+  min-height: 44px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font: inherit;
+  font-size: 12px;
+  padding: 10px;
+}
+.word-mode button[aria-pressed="true"] {
+  background: var(--green);
+  color: white;
+}
+
 .library-refresh {
   margin-top: 16px;
   min-height: 44px;

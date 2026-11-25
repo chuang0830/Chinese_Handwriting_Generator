@@ -106,6 +106,7 @@ it("ships authenticated tools but excludes server secrets and local glyph assets
         R2_SECRET_ACCESS_KEY: "R2_PRIVATE_SECRET_BUILD_SENTINEL",
         ADMIN_PASSWORD_HASH: "ADMIN_HASH_BUILD_SENTINEL",
         ADMIN_SESSION_SECRET: "ADMIN_SECRET_BUILD_SENTINEL",
+        AZURE_TRANSLATOR_KEY: "AZURE_KEY_BUILD_SENTINEL",
       },
     },
   );
@@ -121,6 +122,8 @@ it("ships authenticated tools but excludes server secrets and local glyph assets
     "@aws-sdk",
     "ADMIN_HASH_BUILD_SENTINEL",
     "ADMIN_SECRET_BUILD_SENTINEL",
+    "AZURE_KEY_BUILD_SENTINEL",
+    "AZURE_TRANSLATOR_KEY",
     "ADMIN_PASSWORD_HASH",
     "ADMIN_SESSION_SECRET",
     "pngjs",

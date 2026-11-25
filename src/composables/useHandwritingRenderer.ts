@@ -36,6 +36,10 @@ export function useHandwritingRenderer(
         .then((manifest) => {
           if (current !== revision) return;
           entries.value = manifest.entries;
+          if (!phrase.trim()) {
+            loading.value = false;
+            return;
+          }
           missing.value = missingGlyphs(phrase, new Set(manifest.characters));
           if (missing.value.length) {
             loading.value = false;

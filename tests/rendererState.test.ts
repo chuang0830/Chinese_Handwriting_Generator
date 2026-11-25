@@ -168,3 +168,36 @@ it("ignores a manifest that completes after the component has unmounted", async 
   await Promise.resolve();
   expect(frame).not.toHaveBeenCalled();
 });
+
+it("clears artwork for empty custom text and ignores an older render", async () => {
+  let frame: (() => void) | undefined;
+  let finish!: (value: RenderResult) => void;
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => {
+    frame = callback;
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  render.mockImplementation(
+    () =>
+      new Promise<RenderResult>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const scope = effectScope(),
+    text = ref("我");
+  const state = scope.run(() =>
+    useHandwritingRenderer(text, reactive({ ...defaultSettings })),
+  )!;
+  await Promise.resolve();
+  frame!();
+  text.value = "";
+  await Promise.resolve();
+  finish({ canvas: {} as HTMLCanvasElement, width: 960, height: 720 });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(state.result.value).toBeNull();
+  expect(state.loading.value).toBe(false);
+  expect(state.missing.value).toEqual([]);
+  expect(render).toHaveBeenCalledTimes(1);
+  scope.stop();
+});
