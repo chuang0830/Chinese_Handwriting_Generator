@@ -91,7 +91,6 @@ export function useHandwritingRenderer(
     if (event.key === "glyph-library-revision") refreshLibrary();
   };
   if (typeof window !== "undefined") {
-    window.addEventListener("focus", refreshLibrary);
     window.addEventListener("glyph-library-updated", refreshLibrary);
     window.addEventListener("storage", storageRefresh);
   }
@@ -99,7 +98,6 @@ export function useHandwritingRenderer(
     revision++;
     cancelAnimationFrame(frame);
     if (typeof window !== "undefined") {
-      window.removeEventListener("focus", refreshLibrary);
       window.removeEventListener("glyph-library-updated", refreshLibrary);
       window.removeEventListener("storage", storageRefresh);
     }

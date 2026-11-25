@@ -201,3 +201,23 @@ it("clears artwork for empty custom text and ignores an older render", async () 
   expect(render).toHaveBeenCalledTimes(1);
   scope.stop();
 });
+
+it("does not refetch on focus but refreshes after a library update and cleans up", async () => {
+  const target = new EventTarget();
+  vi.stubGlobal("window", target);
+  vi.stubGlobal("requestAnimationFrame", vi.fn());
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const scope = effectScope();
+  scope.run(() =>
+    useHandwritingRenderer(ref("愛"), reactive({ ...defaultSettings })),
+  );
+  await Promise.resolve();
+  target.dispatchEvent(new Event("focus"));
+  expect(manifest).toHaveBeenCalledTimes(1);
+  target.dispatchEvent(new Event("glyph-library-updated"));
+  expect(manifest).toHaveBeenCalledTimes(2);
+  expect(manifest.mock.calls.at(-1)).toEqual([true]);
+  scope.stop();
+  target.dispatchEvent(new Event("glyph-library-updated"));
+  expect(manifest).toHaveBeenCalledTimes(2);
+});

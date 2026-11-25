@@ -15,7 +15,8 @@
     "r2:check": "node scripts/check-r2.mjs",
     "glyphs:migrate": "node scripts/migrate-glyphs.mjs",
     "admin:setup": "node scripts/admin-setup.mjs",
-    "dev:vite": "vite"
+    "dev:vite": "vite",
+    "translation:check": "node scripts/check-translations.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1176.0",

@@ -32,6 +32,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("custom Chinese artwork", () => {
+  it.each([
+    ["I love you", "en", "我愛你"],
+    ["Te necesito", "es", "我需要你"],
+    ["お誕生日おめでとう", "ja", "生日快樂"],
+    ["항상 행복하길 바라", "ko", "希望你一直幸福"],
+    ["Prends soin de toi", "fr", "好好照顧自己"],
+    ["愿你每天都快乐", "zh-Hans", "願你每天都快樂"],
+  ])(
+    "preserves original %s while handling a mocked translated result",
+    async (source, language, chinese) => {
+      const response = {
+        ...result(chinese),
+        detectedLanguage: { language, score: 0.3 },
+      };
+      const { state } = setup(vi.fn().mockResolvedValue(response));
+      state.source.value = source;
+      await state.run();
+      expect(state.source.value).toBe(source);
+      expect(state.draft.value).toBe(chinese);
+      expect(state.detected.value).toEqual(response.detectedLanguage);
+      expect(state.canApply.value).toBe(true);
+    },
+  );
   it("returns the accepted translation for immediate preview", async () => {
     const { state } = setup();
     state.source.value = "I love you";
