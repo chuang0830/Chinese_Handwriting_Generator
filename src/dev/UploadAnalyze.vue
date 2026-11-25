@@ -7,11 +7,7 @@ import type {
 } from "../types/glyphImport";
 import { analyzeLayers } from "./upload-analyze/unicodeNaming";
 import { MAX_FILE_BYTES } from "./upload-analyze/limits";
-import {
-  createZip,
-  downloadBlob,
-  exportCandidates,
-} from "./upload-analyze/zipExporter";
+import { downloadBlob } from "./upload-analyze/zipExporter";
 import CloudUploadPanel from "./upload-analyze/CloudUploadPanel.vue";
 import PsdUploader from "./upload-analyze/PsdUploader.vue";
 import LayerPreviewCard from "./upload-analyze/LayerPreviewCard.vue";
@@ -178,26 +174,6 @@ async function single(layer: AnalyzedLayer) {
     downloading.value = undefined;
   }
 }
-async function exportZip() {
-  error.value = "";
-  notice.value = "";
-  try {
-    const candidates = exportCandidates(analyzed.value, "all");
-    exporting.value = true;
-    notice.value = "正在產生 PNG 與 ZIP…";
-    const result = await createZip(candidates, getPng);
-    downloadBlob(result.blob, "handwriting_glyphs.zip");
-    notice.value = result.failures.size
-      ? `已匯出 ${candidates.length - result.failures.size} 張；${result.failures.size} 張失敗，請查看 glyph_mapping.csv 的錯誤並重新下載。`
-      : `已匯出 ${candidates.length} 張 PNG 與對照表。`;
-  } catch (e) {
-    error.value =
-      e instanceof Error ? e.message : "ZIP 產生失敗，請分批匯出或重新上傳。";
-    notice.value = "";
-  } finally {
-    exporting.value = false;
-  }
-}
 onMounted(() => {
   document.title = "Upload & Analyze · Developer Tools";
   document.documentElement.lang = "zh-Hant";
@@ -273,14 +249,6 @@ onUnmounted(() => {
         </div>
       </dl>
     </section>
-    <!-- <section class="export-actions" aria-label="Export Actions">
-      <button
-        :disabled="processing || exporting || cloudUploading || !stats.ready"
-        @click="exportZip"
-      >
-        {{ exporting ? "產生下載中…" : "下載圖層 ZIP" }}
-      </button>
-    </section> -->
     <p v-if="layers.length" class="muted">
       勾選「排除」可略過圖層，取消勾選即可恢復。上傳包含所有有效圖層（含隱藏圖層）；待確認圖層直接略過，不影響其他字上傳。
     </p>

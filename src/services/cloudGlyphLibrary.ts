@@ -102,6 +102,7 @@ let cache: GlyphIndexResponse | undefined,
 export function loadCloudManifest(
   refresh = false,
 ): Promise<GlyphIndexResponse> {
+  if (refresh) invalidateCloudManifest();
   if (!refresh && cache && Date.now() < expires) return Promise.resolve(cache);
   if (inflight) return inflight;
   const epoch = cacheEpoch;

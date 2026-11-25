@@ -136,3 +136,29 @@ it("resolves alt-only characters from the cloud and never falls back to a local 
   expect((await resolveCloudGlyph("𠀀")).key).toBe("20000_alt2.png");
   await expect(resolveCloudGlyph("愛")).rejects.toThrow("missing");
 });
+
+it("a forced refresh cannot reuse a stale in-flight manifest", async () => {
+  let resolveOld!: (value: unknown) => void;
+  const old = sampleManifest(sampleGlyph());
+  const fresh = sampleManifest(sampleGlyph(), sampleGlyph("愛"));
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({ ok: true, json: async () => fresh }),
+  );
+  const { loadCloudManifest } =
+    await import("../src/services/cloudGlyphLibrary");
+  const pending = loadCloudManifest();
+  await Promise.resolve();
+  expect((await loadCloudManifest(true)).totalGlyphs).toBe(2);
+  resolveOld({ ok: true, json: async () => old });
+  await pending;
+  expect((await loadCloudManifest()).totalGlyphs).toBe(2);
+});

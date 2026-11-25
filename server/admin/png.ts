@@ -1,4 +1,5 @@
 import { PNG } from "pngjs";
+import { inflateSync } from "node:zlib";
 import { CloudStorageError } from "../errors.js";
 export const MAX_PNG_BYTES = 2 * 1024 * 1024;
 export function decodeUpload(base64: unknown): Buffer {
@@ -40,6 +41,19 @@ export function decodeUpload(base64: unknown): Buffer {
       400,
     );
   try {
+    // pngjs bounds ordinary scanlines, but its interlaced path uses unbounded inflate.
+    // Preflight Adam7 compressed data with an explicit output cap before decoding.
+    if (bytes[28] === 1) {
+      const idat: Buffer[] = [];
+      for (let offset = 8; offset + 12 <= bytes.length;) {
+        const length = bytes.readUInt32BE(offset);
+        if (offset + length + 12 > bytes.length) throw new Error();
+        if (bytes.toString("ascii", offset + 4, offset + 8) === "IDAT")
+          idat.push(bytes.subarray(offset + 8, offset + 8 + length));
+        offset += length + 12;
+      }
+      inflateSync(Buffer.concat(idat), { maxOutputLength: 32_000_000 + 65536 });
+    }
     const decoded = PNG.sync.read(bytes, { checkCRC: true });
     let nonblank = false;
     for (let i = 3; i < decoded.data.length; i += 4)

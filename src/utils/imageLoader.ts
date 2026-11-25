@@ -40,7 +40,8 @@ export function loadGlyph(char: string, source?: CloudGlyph): Promise<Glyph> {
           !canvas.width ||
           !canvas.height ||
           canvas.width > 4096 ||
-          canvas.height > 4096
+          canvas.height > 4096 ||
+          canvas.width * canvas.height > 4_000_000
         )
           throw new Error(`Invalid glyph dimensions for “${char}”.`);
         const ctx = canvas.getContext("2d");

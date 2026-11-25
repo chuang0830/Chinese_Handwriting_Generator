@@ -14,6 +14,7 @@ export function json(
 }
 export function failure(response: ServerResponse, error: unknown) {
   const e = storageFailure(error);
+  if (e.status === 429) response.setHeader("Retry-After", "60");
   json(response, e.status, { error: { code: e.code, message: e.message } });
 }
 export async function readJson(

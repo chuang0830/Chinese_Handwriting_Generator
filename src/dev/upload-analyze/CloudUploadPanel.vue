@@ -281,7 +281,7 @@ onUnmounted(() => {
             @input="edit(layer.id, ($event.target as HTMLInputElement).value)"
         /></label>
         <p>{{ target(layer.id).existing ? "覆蓋既有檔案" : "新增檔案" }}</p>
-        <label class="confirm" v-if="target(layer.id).existing"
+        <label v-if="target(layer.id).existing" class="confirm"
           ><input
             type="checkbox"
             :checked="drafts[layer.id]?.overwrite"
@@ -360,7 +360,7 @@ progress {
   max-width: 100%;
   accent-color: #304c3d;
 }
-label.confirm{
+label.confirm {
   display: flex;
   align-items: center;
 }

@@ -4,6 +4,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
 } from "@aws-sdk/client-s3";
+import { MAX_DOWNLOAD_BYTES, readBoundedDownload } from "./boundedDownload.js";
 import { randomUUID } from "node:crypto";
 import { createR2Client, getR2Runtime, GLYPH_REVISION_KEY } from "../r2.js";
 import { CloudStorageError, storageFailure } from "../errors.js";
@@ -66,6 +67,7 @@ export function getGlyphWriter(): GlyphWriter {
           Key: key,
           Body: bytes,
           ContentType: "image/png",
+          CacheControl: "public, max-age=0, must-revalidate",
           ...(expectedEtag ? { IfMatch: expectedEtag } : { IfNoneMatch: "*" }),
         }),
       );
@@ -109,14 +111,16 @@ export function getGlyphWriter(): GlyphWriter {
           new GetObjectCommand({ Bucket: config.bucket, Key: key }),
           { abortSignal: AbortSignal.timeout(10000) },
         );
-        if (!result.Body || (result.ContentLength ?? 0) > 16 * 1024 * 1024)
+        if (!result.Body || (result.ContentLength ?? 0) > MAX_DOWNLOAD_BYTES)
           throw new CloudStorageError(
             "INVALID_DOWNLOAD",
             "字圖內容為空或過大。",
             400,
           );
         return {
-          bytes: await result.Body.transformToByteArray(),
+          bytes: await readBoundedDownload(
+            result.Body as AsyncIterable<Uint8Array>,
+          ),
           contentType: "image/png",
         };
       } catch (error) {

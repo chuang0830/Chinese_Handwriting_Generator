@@ -9,6 +9,8 @@ import {
 import { promisify } from "node:util";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CloudStorageError } from "../errors.js";
+import { createMutationLimiter } from "./rateLimit.js";
+const limitMutation = createMutationLimiter();
 const scrypt = promisify(scryptCallback) as (
   password: string,
   salt: string,
@@ -204,6 +206,7 @@ export function requireAdmin(
         "登入驗證已失效，請重新整理後再試。",
         403,
       );
+    limitMutation(session.nonce);
   }
   return session;
 }
