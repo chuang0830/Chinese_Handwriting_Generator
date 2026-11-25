@@ -82,34 +82,48 @@ export function validateManifest(value: unknown): GlyphIndexResponse {
   return value as unknown as GlyphIndexResponse;
 }
 let cacheEpoch = 0;
+const caches = new Map<
+  string,
+  { value: GlyphIndexResponse; expires: number }
+>();
+const inflight = new Map<string, Promise<GlyphIndexResponse>>();
 export function invalidateCloudManifest(notify = false) {
   cacheEpoch++;
-  cache = undefined;
-  expires = 0;
-  inflight = undefined;
+  caches.clear();
+  inflight.clear();
   if (notify && typeof window !== "undefined") {
     window.dispatchEvent(new Event("glyph-library-updated"));
     try {
       localStorage.setItem("glyph-library-revision", String(Date.now()));
     } catch {
-      /* Cross-tab refresh is optional. */
+      /* Optional cross-tab refresh. */
     }
   }
 }
-let cache: GlyphIndexResponse | undefined,
-  expires = 0,
-  inflight: Promise<GlyphIndexResponse> | undefined;
 export function loadCloudManifest(
   refresh = false,
+  characters?: string,
 ): Promise<GlyphIndexResponse> {
   if (refresh) invalidateCloudManifest();
-  if (!refresh && cache && Date.now() < expires) return Promise.resolve(cache);
-  if (inflight) return inflight;
+  const chars =
+    characters === undefined
+      ? undefined
+      : [...new Set(Array.from(characters).filter((c) => !/\s/u.test(c)))]
+          .sort()
+          .join("");
+  const key = chars === undefined ? "all" : `chars:${chars}`;
+  const cached = caches.get(key);
+  if (cached && Date.now() < cached.expires)
+    return Promise.resolve(cached.value);
+  const existing = inflight.get(key);
+  if (existing) return existing;
   const epoch = cacheEpoch;
   const pending = Promise.resolve().then(async () => {
     try {
+      const query =
+        chars === undefined ? "" : `?${new URLSearchParams({ chars })}`;
       const response = await fetch(
-        `${import.meta.env.BASE_URL}api/glyphs/manifest`,
+        `${import.meta.env.BASE_URL}api/glyphs/manifest${query}`,
         { cache: "no-store", signal: AbortSignal.timeout(15000) },
       );
       if (!response.ok)
@@ -117,15 +131,20 @@ export function loadCloudManifest(
           "Cloud handwriting is temporarily unavailable. Please try again.",
         );
       const result = validateManifest(await response.json());
+      if (
+        chars !== undefined &&
+        result.characters.some((char) => !chars.includes(char))
+      )
+        throw new Error("Unexpected characters in cloud handwriting response.");
       if (epoch === cacheEpoch) {
-        cache = result;
-        expires = Date.now() + 60000;
+        if (caches.size >= 100) caches.delete(caches.keys().next().value!);
+        caches.set(key, { value: result, expires: Date.now() + 60000 });
       }
       return result;
     } catch (error) {
       if (
-        (error instanceof Error && error.name === "AbortError") ||
-        (error instanceof Error && error.name === "TimeoutError")
+        error instanceof Error &&
+        ["AbortError", "TimeoutError"].includes(error.name)
       )
         throw new Error(
           "The cloud handwriting index timed out. Please try again.",
@@ -134,10 +153,10 @@ export function loadCloudManifest(
         ? error
         : new Error("Could not load cloud handwriting.");
     } finally {
-      if (epoch === cacheEpoch) inflight = undefined;
+      if (epoch === cacheEpoch) inflight.delete(key);
     }
   });
-  inflight = pending;
+  inflight.set(key, pending);
   return pending;
 }
 export function glyphImageUrl(
@@ -149,7 +168,7 @@ export function glyphImageUrl(
   return url.toString();
 }
 export async function resolveCloudGlyph(char: string): Promise<CloudGlyph> {
-  const manifest = await loadCloudManifest();
+  const manifest = await loadCloudManifest(false, char);
   const entry = manifest.entries.find((item) => item.character === char);
   const glyph = entry?.variants.find((item) => item.key === entry.defaultKey);
   if (!glyph) throw new Error(`Cloud handwriting for “${char}” is missing.`);

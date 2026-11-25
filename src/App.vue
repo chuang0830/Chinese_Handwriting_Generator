@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, reactive, ref } from "vue";
+import { computed, defineAsyncComponent, reactive, ref, watch } from "vue";
+import { recordGlyphDemand } from "./services/glyphDemand";
 import GlyphVariantSelector from "./components/GlyphVariantSelector.vue";
 import CustomTextEditor from "./components/CustomTextEditor.vue";
 import type { Phrase } from "./types/phrase";
@@ -22,6 +23,10 @@ const curated = computed(
   () => phrases.find((p) => p.id === phraseId.value) ?? phrases[0]!,
 );
 const wordMode = ref<"curated" | "custom">("curated");
+function trackDemand(value: string) {
+  // Analytics are best effort and must never interrupt artwork creation.
+  void recordGlyphDemand(value).catch(() => {});
+}
 const customEdited = ref(false);
 const customPhrase = ref<Phrase | null>(null);
 const isCustom = computed(() => wordMode.value === "custom");
@@ -41,6 +46,7 @@ function applyCustom(value: {
   edited: boolean;
 }) {
   customEdited.value = value.edited;
+  void trackDemand(value.chinese);
   customPhrase.value = {
     id: "custom-phrase",
     category: "life",
@@ -48,6 +54,14 @@ function applyCustom(value: {
     english: value.original || "Your own words",
   };
 }
+watch(
+  [wordMode, phraseId],
+  () => {
+    const value = selected.value.chinese;
+    if (value) void trackDemand(value);
+  },
+  { immediate: true },
+);
 const settings = reactive({ ...defaultSettings });
 const { result, loading, error, missing, retry, entries, selections } =
   useHandwritingRenderer(text, settings);
@@ -112,6 +126,7 @@ function selectCategory(value: PhraseCategory) {
           <CustomTextEditor
             v-show="wordMode === 'custom'"
             :active="wordMode === 'custom'"
+            :checked-text="text"
             :entries="entries"
             :library-ready="entries.length > 0 || (!loading && !error)"
             @apply="applyCustom"

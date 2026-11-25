@@ -5,6 +5,7 @@ import { useCustomText } from "../composables/useCustomText";
 import { missingGlyphs } from "../utils/glyph";
 const props = defineProps<{
   active: boolean;
+  checkedText: string;
   entries: readonly GlyphIndexEntry[];
   libraryReady: boolean;
 }>();
@@ -29,7 +30,7 @@ const {
   cancel,
 } = useCustomText();
 const missing = computed(() =>
-  props.libraryReady
+  props.libraryReady && draft.value.trim() === props.checkedText.trim()
     ? missingGlyphs(draft.value, new Set(props.entries.map((e) => e.character)))
     : [],
 );
@@ -74,7 +75,8 @@ function apply() {
       </p>
       <p id="source-help" class="hint">
         Text is sent to Microsoft Azure for translation. Please avoid sensitive
-        information.
+        information. Individual Chinese character demand is counted to help
+        expand the handwriting library.
       </p>
       <button
         class="translate-action"

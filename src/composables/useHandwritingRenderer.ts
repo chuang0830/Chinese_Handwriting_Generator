@@ -32,7 +32,7 @@ export function useHandwritingRenderer(
         choices = { ...selections.value };
       const force = forceNext;
       forceNext = false;
-      void loadCloudManifest(force)
+      void loadCloudManifest(force, phrase)
         .then((manifest) => {
           if (current !== revision) return;
           entries.value = manifest.entries;

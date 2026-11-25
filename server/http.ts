@@ -17,6 +17,28 @@ const defaults: ApiDependencies = {
   snapshot: getCloudGlyphSnapshot,
   health: () => checkR2Connection(getR2Runtime().reader),
 };
+export function manifestCharacters(
+  params: URLSearchParams,
+): string | undefined {
+  if (!params.size) return undefined;
+  if (
+    [...params.keys()].some((key) => key !== "chars") ||
+    params.getAll("chars").length !== 1
+  )
+    throw new CloudStorageError(
+      "INVALID_QUERY",
+      "請提供單一 chars 參數。",
+      400,
+    );
+  const text = params.get("chars")!;
+  if (Array.from(text).length > 100 || /[\uD800-\uDFFF]/u.test(text))
+    throw new CloudStorageError(
+      "INVALID_QUERY",
+      "chars 最多 100 個有效 Unicode 字元。",
+      400,
+    );
+  return text;
+}
 export function createGlyphHandler(
   kind: "list" | "index" | "health",
   dependencies: ApiDependencies = defaults,
@@ -65,16 +87,33 @@ export function createGlyphHandler(
           listCloudGlyphs(await dependencies.snapshot(), url.searchParams),
         );
       } else {
-        if (url.search)
+        const characters =
+          kind === "index" ? manifestCharacters(url.searchParams) : undefined;
+        if (kind === "health" && url.search)
           throw new CloudStorageError(
             "INVALID_QUERY",
-            "此端點不接受搜尋或分頁參數。",
+            "此端點不接受參數。",
             400,
           );
+        const snapshot =
+          kind === "index" ? await dependencies.snapshot() : undefined;
+        const wanted =
+          characters === undefined
+            ? undefined
+            : new Set(Array.from(characters));
         send(
           200,
           kind === "index"
-            ? buildGlyphIndex(await dependencies.snapshot())
+            ? buildGlyphIndex(
+                wanted
+                  ? {
+                      ...snapshot!,
+                      glyphs: snapshot!.glyphs.filter((glyph) =>
+                        wanted.has(glyph.character),
+                      ),
+                    }
+                  : snapshot!,
+              )
             : await dependencies.health(),
         );
       }

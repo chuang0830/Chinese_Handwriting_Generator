@@ -79,7 +79,7 @@ it("shows loading for the index, reports failures and refreshes on retry", async
   expect(state.missing.value).toEqual([]);
   state.retry();
   await vi.waitFor(() => expect(state.missing.value).toEqual(["愛"]));
-  expect(manifest.mock.calls.at(-1)).toEqual([true]);
+  expect(manifest.mock.calls.at(-1)).toEqual([true, "愛"]);
   scope.stop();
 });
 it("does not let an old manifest overwrite the latest phrase state", async () => {
@@ -216,7 +216,7 @@ it("does not refetch on focus but refreshes after a library update and cleans up
   expect(manifest).toHaveBeenCalledTimes(1);
   target.dispatchEvent(new Event("glyph-library-updated"));
   expect(manifest).toHaveBeenCalledTimes(2);
-  expect(manifest.mock.calls.at(-1)).toEqual([true]);
+  expect(manifest.mock.calls.at(-1)).toEqual([true, "愛"]);
   scope.stop();
   target.dispatchEvent(new Event("glyph-library-updated"));
   expect(manifest).toHaveBeenCalledTimes(2);

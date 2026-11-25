@@ -192,7 +192,7 @@ onUnmounted(() => {
         <p>從 Sketchbook 圖層，整理你的手寫中文字。</p>
       </div>
       <nav aria-label="開發者工具">
-        <a :href="home">回到作品頁</a><a :href="`${home}glyphs`">字庫管理 ↗</a>
+        <a :href="`${home}glyphs`">字庫管理 ↗</a>
       </nav>
     </header>
     <PsdUploader

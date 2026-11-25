@@ -126,9 +126,12 @@ it("versions image URLs so replacing an object cannot reuse cached old artwork",
 it("resolves alt-only characters from the cloud and never falls back to a local URL", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => ({
+    vi.fn(async (url: string) => ({
       ok: true,
-      json: async () => sampleManifest(sampleGlyph("𠀀", 2)),
+      json: async () =>
+        url.includes(encodeURIComponent("愛"))
+          ? sampleManifest()
+          : sampleManifest(sampleGlyph("𠀀", 2)),
     })),
   );
   const { resolveCloudGlyph } =
@@ -161,4 +164,29 @@ it("a forced refresh cannot reuse a stale in-flight manifest", async () => {
   resolveOld({ ok: true, json: async () => old });
   await pending;
   expect((await loadCloudManifest()).totalGlyphs).toBe(2);
+});
+it("requests only required characters and coalesces equivalent character sets", async () => {
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValue(
+      new Response(
+        JSON.stringify(sampleManifest(sampleGlyph("我"), sampleGlyph("愛"))),
+      ),
+    );
+  vi.stubGlobal("fetch", send);
+  const { loadCloudManifest } =
+    await import("../src/services/cloudGlyphLibrary");
+  await Promise.all([
+    loadCloudManifest(false, "我愛我"),
+    loadCloudManifest(false, "愛 我"),
+  ]);
+  expect(send).toHaveBeenCalledOnce();
+  const endpoint = new URL(
+    String(send.mock.calls[0]?.[0]),
+    "https://example.com",
+  );
+  expect(new Set(Array.from(endpoint.searchParams.get("chars")!))).toEqual(
+    new Set(["我", "愛"]),
+  );
+  expect(endpoint.searchParams.size).toBe(1);
 });
