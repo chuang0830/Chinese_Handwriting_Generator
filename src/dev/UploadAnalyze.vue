@@ -273,16 +273,16 @@ onUnmounted(() => {
         </div>
       </dl>
     </section>
-    <section class="export-actions" aria-label="Export Actions">
+    <!-- <section class="export-actions" aria-label="Export Actions">
       <button
         :disabled="processing || exporting || cloudUploading || !stats.ready"
         @click="exportZip"
       >
-        {{ exporting ? "產生下載中…" : "下載未排除圖層 ZIP" }}
+        {{ exporting ? "產生下載中…" : "下載圖層 ZIP" }}
       </button>
-    </section>
+    </section> -->
     <p v-if="layers.length" class="muted">
-      勾選「排除」可略過圖層，取消勾選即可恢復。上傳包含所有未排除的有效圖層（含隱藏圖層）；待確認圖層直接略過，不影響其他字上傳。
+      勾選「排除」可略過圖層，取消勾選即可恢復。上傳包含所有有效圖層（含隱藏圖層）；待確認圖層直接略過，不影響其他字上傳。
     </p>
     <CloudUploadPanel
       v-if="dimensions && !processing"

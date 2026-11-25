@@ -238,7 +238,7 @@ onUnmounted(() => {
     <h2>上傳雲端字庫</h2>
     <p class="muted">
       先比對
-      R2，再確認檔名。只上傳未排除的有效圖層；未命名、空白或錯誤圖層直接略過，不會阻擋其他字。上傳保留原始畫布與透明背景。
+      R2，再確認檔名。只上傳有效的圖層；未命名、空白或錯誤圖層直接略過，不會阻擋其他字。上傳保留原始畫布與透明背景。
     </p>
     <div class="export-actions">
       <button :disabled="locked" @click="refresh">
@@ -248,7 +248,7 @@ onUnmounted(() => {
         :disabled="locked || !loaded || !ready.length"
         @click="run('all')"
       >
-        上傳未排除圖層（{{ ready.length }}）
+        上傳圖層（{{ ready.length }}）
       </button>
       <button :disabled="locked || !loaded || !failed" @click="run('retry')">
         重試失敗項目（{{ failed }}）
