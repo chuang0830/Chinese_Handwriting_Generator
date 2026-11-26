@@ -304,8 +304,10 @@ onUnmounted(() => {
   margin: 8px 0;
 }
 .upload-analyze .eyebrow {
+  color: var(--accent);
   font-size: 11px;
   letter-spacing: 2px;
+  margin-bottom: 12px;
 }
 .upload-analyze nav {
   display: flex;

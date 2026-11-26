@@ -502,7 +502,9 @@ h1 {
   font-size: 13px;
 }
 .manager-actions a {
-  text-decoration: underline;
+  color: inherit;
+  text-decoration: none;
+  font-size: 16px;
 }
 button {
   padding: 10px 16px;
@@ -650,9 +652,6 @@ h2 span {
 .manager-error {
   color: #9a332b;
   line-height: 1.8;
-}
-.manager-heading {
-  align-items: flex-start;
 }
 .manager-actions {
   flex-wrap: wrap;
