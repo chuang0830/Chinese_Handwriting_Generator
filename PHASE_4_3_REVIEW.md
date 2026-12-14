@@ -1,39 +1,48 @@
-# Phase 4.3 翻譯品質與測試
+# Phase 4.3 review — Translation quality and preview behavior
 
-日期：2026-11-25。範圍為翻譯驗證及已核准的 manifest focus 修正，不進入 Phase 5，不 commit、push 或部署。
+The original review took place on November 25, 2026. The project owner subsequently confirmed acceptance. This record distinguishes automated checks from live service observations.
 
-## 已完成
+## Preview behavior
 
-- 移除 Generator 的視窗 focus 強制更新。切換 DevTools 或切回網站不再額外刷新索引，也不清空正在顯示的作品。
-- 保留 60 秒索引記憶體快取、合併同時請求、手動刷新及字庫更新通知。覆蓋圖片的版本參數保持原有行為。
-- 新增回歸測試，驗證 focus 不呼叫索引、字庫更新強制刷新、卸載後清除 listener。
-- 增加英、西、日、韓、法、簡體中文的替身回應測試，驗證保留原文、顯示偵測結果（含低信心）、有效中文可套用。這些測試不驗證 Azure 翻譯品質。
-- 既有測試涵蓋超長譯文不截斷、無效結果、舊回應競態、錯誤重試、缺字阻擋、額度不足及 API 限流。
-- 新增 `yarn translation:check`，呼叫已啟動的本機 API，輸出 10 筆多語言真實譯文及人工審查重點。總輸入 145 個 Unicode code points；實際計費依 Azure 計量，腳本不自動重試。
+Returning to the window no longer triggers a manifest refresh or clears the artwork. The renderer retains its 60-second cache, concurrent request sharing, manual refresh, library update notifications, and versioned image URLs. Regression tests cover focus, forced refresh after library changes, and listener cleanup. Phase 5 later introduced scoped character queries.
 
-## 真實服務驗證限制
+The editor preserves the original draft and shows the detected language and translated text. Changing modes or editing during a request prevents late responses from replacing current edits. Long translations remain visible in full. Missing characters block downloads.
 
-本次 localhost:3000 無服務可連線（連線失敗），直接呼叫 Azure 也遇到 DNS ENOTFOUND。因此沒有本次多語言真實譯文可供品質驗收，不能將替身測試當作真實品質通過。先前「I love you → 我愛你」的成功紀錄僅是歷史單筆驗證。
+## Repeat the live review
 
-請啟動 `yarn dev`，另開終端機執行 `yarn translation:check`。若服務使用不同埠，執行 `yarn translation:check http://localhost:實際埠號`；origin 必須和伺服器設定相符。若遇 429，等待限流解除後再由使用者重跑。腳本遇到第一筆錯誤即停止。成功回應仍須人工檢查語意，不要求每個譯文與參考用語逐字相同。
+Start `yarn dev`, then run `yarn translation:check` in another terminal. The default origin is `http://localhost:3000`. Pass another local origin as the first argument if it matches the server configuration.
 
-## 費用確認
+The script submits ten examples totaling 145 Unicode code points. It consumes Azure quota, stops on the first error, and never retries automatically. After a 429, wait for the limit to expire before repeating the check. Review meaning, tone, language detection, and Traditional Chinese usage for expressions of affection, greetings, and short quotations. Several translations can be valid.
 
-2026-11-25 查閱 Azure 官方定價：https://azure.microsoft.com/en-us/pricing/details/translator/ 。F0 列每月 200 萬字元免費；S1 是付費方案，不應視為包含相同免費額度。官方 FAQ：https://www.microsoft.com/en-us/translator/business/faq/ 。
+For a single local request, run
 
-尚無權限證實此專案資源的實際 SKU 或當月用量。使用者須在 Translator 資源確認定價層為 F0，並在 Azure 檢查用量及帳務；網站的單次長度及單 instance 限流不是全域月額度保證。正式環境平台限流與資源費用確認仍待完成。
+```bash
+curl -i http://localhost:3000/api/translate -H 'Content-Type: application/json' -H 'Origin: http://localhost:3000' --data '{"text":"I love you"}'
+```
 
-## 未完成及下一步
+An illustrative response follows.
 
-- 真實多語言品質、語言誤判、桌面與手機的完整人工驗收。
-- 實際資源方案與帳務用量確認，以及使用者授權後的部署。
-- 大型字庫仍傳送完整 manifest，這次只移除多餘 focus 請求；未實作按字查詢或宣稱解決兩萬字傳輸成本。
-- Phase 5 缺字統計尚未開始。
+```json
+{
+  "translatedText": "我愛你",
+  "targetLanguage": "zh-Hant",
+  "characterCount": 3,
+  "exceedsArtworkLimit": false,
+  "warning": null,
+  "detectedLanguage": { "language": "en", "score": 1 }
+}
+```
 
-## 修改檔案
+## Service limits
 
-`src/composables/useHandwritingRenderer.ts`、`tests/rendererState.test.ts`、`tests/customText.test.ts`、`scripts/check-translations.mjs`、`package.json`、`README.md`、`SPEC.md`、`handwriting-roadmap.md`、本報告。
+The server uses the standard Azure endpoint and a fixed `zh-Hant` target. It accepts up to 100 Unicode characters in an 8 KB JSON body. The upstream timeout is ten seconds and the response limit is 64 KB. Responses use `no-store`. The translation handler sends text to Azure and keeps keys, input, and raw provider errors out of logs and persistent storage.
 
-## 自動檢查結果
+Each instance permits ten requests per IP per minute, 60 requests and 6,000 characters per minute overall, and two concurrent translations. Origin checks and instance limits cannot guarantee a monthly spending cap. Verify the actual resource tier and usage in Azure. The original review could not verify the subscription. See [Translator pricing](https://azure.microsoft.com/en-us/pricing/details/translator/), the [translation API](https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/v3/translate), and [response codes](https://learn.microsoft.com/en-us/azure/ai-services/translator/text-translation/reference/status-response-codes).
 
-Prettier、`yarn typecheck`、`yarn lint`、`yarn test`（18 個測試檔案，403 個測試）及 `yarn build` 通過。`yarn translation:check` 因本機 API 未啟動以結束碼 1 停止，未取得譯文。
+## Original verification
+
+Formatting, type checks, lint, build, and 403 tests across 18 files passed. Mock responses covered English, Spanish, Japanese, Korean, French, and Simplified Chinese, including low-confidence detection. Other tests covered excessive length, invalid responses, stale requests, retries, missing glyphs, quota exhaustion, and rate limits.
+
+The original live check exited with code 1 because localhost was unavailable. Azure DNS resolution also failed. Earlier individual examples included “I love you” → 我愛你 and “I miss you” → 我想你了. Editing the latter to 我想你 removed a missing character and allowed a transparent 960 × 720 download. Those examples alone cannot establish multilingual quality.
+
+Changes included `src/composables/useHandwritingRenderer.ts`, `tests/rendererState.test.ts`, `tests/customText.test.ts`, `scripts/check-translations.mjs`, `package.json`, and the project documentation.

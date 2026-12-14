@@ -1,4 +1,4 @@
-> 後續開發的現行規格為 [handwriting-roadmap.md](./handwriting-roadmap.md)，並以使用者最新核准的階段為範圍。目前實作使用者核准的 Phase 5.1／5.2 字圖需求統計、按需索引與全部字庫 CSV；不擴充 Phase 5.3，須完成測試與驗收並等待使用者確認後，才可進入下一階段。下方保留最初 Phase 1／2 規格作為歷史基準；若有衝突，以 Roadmap 與使用者最新指示為準。
+> **Historical specification.** The [roadmap](./handwriting-roadmap.md) tracks the accepted implementation through Phase 5.2. It supersedes the original design and implementation instructions below. Chinese strings are sample inputs and glyph data.
 
 # Chinese Handwriting Art Generator
 
