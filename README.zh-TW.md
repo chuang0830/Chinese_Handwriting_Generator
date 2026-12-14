@@ -1,6 +1,6 @@
 # Ink & Meaning — Chinese Handwriting Generator
 
-[English](./README.md) · **繁體中文**
+[🌐 線上體驗](https://chinese-handwriting-generator.vercel.app/) · [English](./README.md) · **繁體中文**
 
 Vue 3 + TypeScript + Vite 中文手寫藝術產生器。精選英文短句搭配繁體中文，以創作者真實透明 PNG 組成作品，支援顏色、大小、字距、橫排／直排、背景及 PNG 下載。
 
